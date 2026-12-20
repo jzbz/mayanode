@@ -106,9 +106,18 @@ fees and never the 1% PoW-only coinbase):
 - **Single-Container `dcrd --txindex` + LevelDB `vaultUTXOStore`:** Because
   `dcrd` has no built-in wallet or address index, Bifrost tracks approved
   version-0 vault UTXOs (`confirmations >= 2`) in a local LevelDB store (backed
-  by `FetchTxs` + backfill from vault creation height) and verifies every
-  selected input against `dcrd`'s consensus UTXO set via O(1)
+  by `FetchTxs` + automatic bounded `BackfillVaults` on first sighting of an
+  active vault address, up to `4,320` blocks / ~15 days or `start_block_height`)
+  and verifies every selected input against `dcrd`'s consensus UTXO set via O(1)
   `gettxout <txid> <vout> 0 false` (which natively excludes disapproved blocks).
+- **Round-7 Checkpoints & VoteBits-Aware Signer Cache:** Round-7 checkpoints
+  verify every checkpointed input live via `gettxout`; a spent input aborts
+  `SignTx` without rebuilding a replacement transaction, while transient RPC
+  errors preserve the checkpoint. Broadcast receipts are recorded via
+  `SetSignedWithTTL` (with outpoint-bound keys for consolidations) and checked
+  via `SignTxCacheCheck` using `core.VerifyTxPresence`, which verifies
+  `VoteBits & 0x0001 == 1` (and double-checks mempool on disapproval) before
+  treating an expired `SkipSignerCacheDCR` broadcast as absent.
 - **Signing & Verification:** P2PKH inputs signed with `SigHashAll` (`0x01`)
   over BLAKE-256 `CalcSignatureHash` (`prefixHash := msgTx.TxHash()`), mandatory
   consensus low-S normalization (`s.IsOverHalfOrder() -> s.Negate()`),
@@ -145,10 +154,11 @@ fees and never the 1% PoW-only coinbase):
 1. Before `1.137.0` binaries are published: admin-set `HaltDCRChain=1`,
    `HaltDCRTrading=1`, `PauseLPDCR=1`, `ConfMultiplierBasisPoints-DCR=100000`,
    and `MaxConfirmations-DCR=6`.
-2. Node operators deploy `decred-daemon` (`dcrd --txindex`, `50Gi` PVC, TLS
-   `rpc.cert` mounted via Kubernetes Secret) while keeping
-   `BIFROST_CHAINS_DCR_DISABLED=true` (default) until `/mayachain/version`
-   reports `current >= 1.137.0`.
+2. Node operators deploy `decred-daemon` (source-built `dcrd` `release-v2.1.7`,
+   commit `e07b56553d6d6af84aa139e33b4f6368c55c9d2d`, `--txindex`, `50Gi` PVC,
+   HTTPS TLS `rpc.cert` with `--altdnsnames` mounted into `bifrost`) while
+   keeping `BIFROST_CHAINS_DCR_DISABLED=true` (default) until
+   `/mayachain/version` reports `current >= 1.137.0`.
 3. At the `1.137.0` upgrade height, `migrateStoreV137DCRAliases` runs. Operators
    flip `BIFROST_CHAINS_DCR_DISABLED=false`; the next churn creates Asgard
    vaults with BLAKE-256 `Ds…` addresses.

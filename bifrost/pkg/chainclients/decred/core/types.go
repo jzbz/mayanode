@@ -72,6 +72,22 @@ const (
 	MetricKeysignPartyNotFormed = "keysign_party_not_formed"
 )
 
+// TxPresence classifies a previously broadcast outbound for signer-cache
+// recovery verification under SkipSignerCacheDCR.
+type TxPresence int
+
+const (
+	// TxPresenceAmbiguous indicates RPC/header verification could not establish
+	// absence; callers must fail closed and respect the signer cache.
+	TxPresenceAmbiguous TxPresence = iota
+	// TxPresenceFound indicates the transaction is live in mempool, in the
+	// unvoted tip block, or in a PoS-approved canonical block.
+	TxPresenceFound
+	// TxPresenceNotFound indicates the transaction is absent, orphaned, or only
+	// resides in a stakeholder-disapproved block (VoteBits & 0x0001 == 0).
+	TxPresenceNotFound
+)
+
 // ChainParams returns the Decred network parameters corresponding to a Maya network.
 func ChainParams(net common.ChainNetwork) *chaincfg.Params {
 	switch net {

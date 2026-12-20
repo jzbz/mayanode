@@ -49,7 +49,7 @@ Full chain behavior and operator runbook are specified in [`docs/chains/decred.m
   - `EstimateAverageTxSize = 1500` bytes (so `MaxGas = (3/2) × 1500 × feeRate = 22,500` atoms at `10 atoms/B` covers up to 10-input P2PKH outbounds above `dcrd`'s minimum relay fee).
   - `min_sats_per_byte = 10`, `max_sats_per_byte = 500`.
   - Low-S consensus normalization (`s.IsOverHalfOrder() → s.Negate()`), `ecdsa.Verify`, and full `txscript.NewEngine` execution (NULLFAIL fatal) on every signed input prior to broadcast (`sendrawtransaction <hex> true`).
-- **UTXO Backend (Option 1 — Single Container):** Single official `decred/dcrd --txindex` container (HTTPS TLS `rpc.cert`) paired with Bifrost's local LevelDB `vaultUTXOStore` and consensus O(1) `gettxout <txid> <vout> 0 false` verification (mirroring Maya's Cardano `vault_utxos.go`).
+- **UTXO Backend (Option 1 — Single Container):** Single `decred/dcrd` container built from pinned `release-v2.1.7` source commit `e07b56553d6d6af84aa139e33b4f6368c55c9d2d` (`--txindex`, HTTPS TLS `rpc.cert` with `--altdnsnames`) paired with Bifrost's local LevelDB `vaultUTXOStore` (with automatic cold-join `BackfillVaults`) and consensus O(1) `gettxout <txid> <vout> 0 false` verification (mirroring Maya's Cardano `vault_utxos.go`). Signer-cache recovery under `SkipSignerCacheDCR` uses `SignTxCacheCheck`, `SetSignedWithTTL`, and `core.VerifyTxPresence` (`VoteBits`-aware).
 - **Memos:** `MaxMemoLength = 255` bytes (canonical `OP_PUSHDATA1` inside `dcrd`'s 256-byte `MaxDataCarrierSizeV0`). Non-printable ASCII bytes outside `0x20..0x7e` are treated as empty memo (incrementing `observer_errors_total{error_name="memo_non_printable"}`) so deposits are refunded rather than stranded.
 
 ## 4. Rationale and alternatives
@@ -67,7 +67,7 @@ Full chain behavior and operator runbook are specified in [`docs/chains/decred.m
 
 ## 6. Security considerations
 
-- **Stakeholder Disapproval (`VoteBits`):** Mitigated by the two-layer defense (Layer 1 approval-bound scanner + voting-block `BlockMeta`; Layer 2 non-blocking `CheckObservationFinality` checking `header(C.NextHash).VoteBits & 1 == 1`) and verified against a live 6-scenario regnet `chaingen` disapproval suite.
+- **Stakeholder Disapproval (`VoteBits`):** Mitigated by the two-layer defense (Layer 1 approval-bound scanner + voting-block `BlockMeta`; Layer 2 non-blocking `CheckObservationFinality` checking `header(C.NextHash).VoteBits & 1 == 1`) plus `VoteBits`-aware `VerifyTxPresence` for `SkipSignerCacheDCR`, verified against a live 7-scenario `dcrd v2.1.7` regnet `chaingen` disapproval, cold-backfill, and consolidation suite.
 - **Script Version & Tree Spoofing:** Strictly enforcing `vout.Version == 0` and scanning `B.RawTx` only prevents anyone-can-spend non-zero script-version deposits and stake-tree spoofing.
 - **PubKey Derivation Burn Prevention:** Explicitly computing `RIPEMD160(BLAKE256(pk.Bytes()))` via `stdaddr.NewAddressPubKeyEcdsaSecp256k1V0Raw` (tested explicitly against SHA-256 inequality) prevents unspendable Asgard vaults.
 - **TSS Keysign Determinism & Concurrency:** Pinning `dcrFixedMinRelayFeeAtoms = 10_000`, `min_confirmations`, `min_sats_per_byte`, `max_sats_per_byte`, deterministic `(height, txid, vout)` UTXO selection, and exporting `GetVaultLock(vaultPubKey string) *sync.Mutex` prevents keysign splits and outbound/consolidation races.
@@ -79,10 +79,10 @@ Implementation touches standard, well-isolated surfaces in `mayanode` and `node-
 
 - `mayanode/common/`: `chain_activation.go`, `chain.go`, `asset.go`, `address.go` (`V137`), `pubkey.go`, plus activation/address/pubkey/fuzz tests.
 - `mayanode/x/mayachain/`: `support_chains_*_{v136,current}.go`, `manager_store_v137_dcr.go`, `handler_add_liquidity.go`, `querier_quotes.go`.
-- `mayanode/bifrost/`: standalone `pkg/chainclients/decred/` (`rpc/`, `core/`, `client.go`, `signer.go`, `tss_signable.go`), `loadchains.go`, `exinfo/reporter_solvency.go`, `config/{config.go,default.yaml}`, `build/docker/docker-compose.yml`, `build/scripts/bifrost.sh`.
-- `node-launcher`: `decred-daemon/` Helm chart (`50Gi` PVC, TLS `rpc.cert`), `bifrost/`, `mayanode-stack/`, `scripts/core.sh`.
+- `mayanode/bifrost/`: standalone `pkg/chainclients/decred/` (`rpc/`, `core/`, `client.go`, `signer.go`, `tss_signable.go`, `key_sign_wrapper.go`), `loadchains.go`, `exinfo/reporter_solvency.go`, `config/{config.go,default.yaml}`, `build/docker/{docker-compose.yml,mocknet/decred/}`, `build/scripts/bifrost.sh`, plus `test/simulation/pkg/decred/` and `test/regression/suites/dcr/`.
+- `node-launcher`: `ci/images/decred-daemon/` (pinned `dcrd` `release-v2.1.7` commit `e07b56553d6d6af84aa139e33b4f6368c55c9d2d`), `decred-daemon/` Helm chart (`50Gi` PVC, TLS `rpc.cert`), `bifrost/`, `mayanode-stack/`, `scripts/core.sh`.
 
-All required `decred/dcrd` Go sub-modules (`wire`, `txscript/v4`, `chaincfg/v3`, `dcrjson/v4`, `rpc/jsonrpc/types/v4`, `blockchain/standalone/v2`) are pure Go and compile cleanly against `mayanode`'s existing `secp256k1/v4@v4.2.0` replace directive. Requires a `v1.137.0` release and Maya CI verification (including `tss-lib-private` build access).
+All required `decred/dcrd` Go sub-modules (`wire`, `txscript/v4`, `chaincfg/v3`, `dcrjson/v4`, `rpc/jsonrpc/types/v4`, `blockchain/standalone/v2`) are pure Go and compile cleanly against `mayanode`'s existing `secp256k1/v4@v4.2.0` replace directive. Verified on an x86_64 Linux desktop with `-race`: `decred/rpc` (`95.8%`), `decred/core` (`85.5%`, combined `86.9%`), live 7-scenario `dcrd v2.1.7` regnet disapproval/backfill/consolidation suite, live `regnet-voter` + `test/simulation/pkg/decred/wallet` E2E (`255`-byte `OP_RETURN`), `test/regression/suites/dcr/` YAML suites, and live read-only mainnet SDK smoke tests against `data.dcr.pw` and `dcrdata.org` (`@xchainjs/xchain-decred` and SwapKit `Chain.Decred`). Requires a `v1.137.0` release and Maya CI verification (including `tss-lib-private` build access).
 
 ## 8. Voting
 
@@ -114,3 +114,4 @@ The author is a Decred ecosystem developer and maintainer of Decred tooling (`dc
 ## 12. Changelog
 
 - **2026-12-19:** Initial Draft PGP created.
+- **2026-12-20:** Pinned `dcrd` to `release-v2.1.7` (`e07b56553d6d6af84aa139e33b4f6368c55c9d2d`) source build with HTTPS TLS; added `SignTxCacheCheck`/`SetSignedWithTTL`/`VerifyTxPresence`, cold-join `BackfillVaults`, strict round-7 checkpoint non-rebuild safety, mocknet `regnet-voter`, `test/simulation/`, and `test/regression/`; expanded `decred/rpc` + `decred/core` coverage to `95.8%` / `85.5%` (`86.9%` combined) and verified the live 7-scenario `dcrd v2.1.7` regnet suite plus live mainnet SDK smoke tests.

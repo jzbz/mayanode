@@ -3,11 +3,14 @@ package decred
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"sort"
+	"strings"
 
 	"github.com/decred/dcrd/wire"
 
@@ -15,6 +18,7 @@ import (
 	stypes "gitlab.com/mayachain/mayanode/bifrost/mayaclient/types"
 	"gitlab.com/mayachain/mayanode/bifrost/pkg/chainclients/decred/core"
 	"gitlab.com/mayachain/mayanode/bifrost/pkg/chainclients/decred/rpc"
+	"gitlab.com/mayachain/mayanode/bifrost/pkg/chainclients/shared/signercache"
 	"gitlab.com/mayachain/mayanode/bifrost/pkg/chainclients/shared/utxo"
 	"gitlab.com/mayachain/mayanode/bifrost/tss"
 	"gitlab.com/mayachain/mayanode/common"
@@ -59,6 +63,51 @@ func (c *Client) resolveGasRate(tx stypes.TxOutItem) uint64 {
 	return core.DefaultMinSatsPerByte
 }
 
+// dcrSignerCacheHash keeps scheduled outbound cache keys unchanged while binding
+// local consolidation receipts to the sorted outpoint set so successive disjoint
+// consolidation batches with identical totals never collide.
+func dcrSignerCacheHash(tx stypes.TxOutItem, inputs []*wire.TxIn) string {
+	if tx.Memo != "consolidate" {
+		return tx.CacheHash()
+	}
+	outpoints := make([]string, len(inputs))
+	for i, in := range inputs {
+		outpoints[i] = core.OutPoint{
+			TxID: in.PreviousOutPoint.Hash.String(),
+			Vout: in.PreviousOutPoint.Index,
+		}.Key()
+	}
+	sort.Strings(outpoints)
+	identity := tx.CacheVault(tx.Chain) + "|" + strings.Join(outpoints, "|")
+	return fmt.Sprintf("dcr-consolidation-v1-%X", sha256.Sum256([]byte(identity)))
+}
+
+// verifyBroadcast checks whether a recorded broadcast txID is live on Decred
+// (mempool, unvoted tip, or PoS-approved canonical block) vs definitively absent
+// or stakeholder-disapproved.
+func (c *Client) verifyBroadcast(txID string) signercache.LookupResult {
+	ctx, cancel := context.WithTimeout(context.Background(), c.rpcTimeout())
+	defer cancel()
+	switch core.VerifyTxPresence(ctx, c.rpc, txID) {
+	case core.TxPresenceFound:
+		return signercache.LookupFound
+	case core.TxPresenceNotFound:
+		return signercache.LookupNotFound
+	default:
+		return signercache.LookupAmbiguous
+	}
+}
+
+func (c *Client) hasSignedDCRTx(tx stypes.TxOutItem, cacheHash string) bool {
+	check := c.signerCacheManager.SignTxCacheCheck(
+		cacheHash,
+		signercache.SkipSignerCacheGate(c.bridge, c.GetChain()),
+		c.verifyBroadcast,
+	)
+	check.Log(c.logger, tx)
+	return check.SkipSign
+}
+
 // SignTx builds, checkpoints, signs (via TSS or node key), and txscript-verifies
 // a Decred outbound, migration, or consolidation transaction.
 func (c *Client) SignTx(tx stypes.TxOutItem, mayachainHeight int64) ([]byte, []byte, *stypes.TxInItem, error) {
@@ -68,9 +117,10 @@ func (c *Client) SignTx(tx stypes.TxOutItem, mayachainHeight int64) ([]byte, []b
 	if tx.Coins.IsEmpty() {
 		return nil, nil, nil, nil
 	}
-	if c.signerCacheManager.HasSigned(tx.CacheHash()) {
-		c.logger.Info().Msgf("transaction(%+v) already signed, ignoring", tx)
-		return nil, nil, nil, nil
+	if tx.Memo != "consolidate" {
+		if c.hasSignedDCRTx(tx, tx.CacheHash()) {
+			return nil, nil, nil, nil
+		}
 	}
 	if !tx.ToAddress.IsChain(common.DCRChain, common.LatestVersion) {
 		c.incSignerError("invalid_to_address")
@@ -88,29 +138,39 @@ func (c *Client) SignTx(tx stypes.TxOutItem, mayachainHeight int64) ([]byte, []b
 	var unsigned *core.UnsignedTx
 	var checkpointBytes []byte
 
-	// Reuse existing round-7 checkpoint if provided and all its inputs are still unspent.
+	// Reuse existing round-7 checkpoint strictly; never silently rebuild a new tx
+	// when a checkpoint exists, as an earlier attempt may have produced signature shares.
 	if len(tx.Checkpoint) > 0 {
 		var cp dcrSignCheckpoint
-		if uErr := json.Unmarshal(tx.Checkpoint, &cp); uErr == nil && len(cp.UnsignedTx) > 0 {
-			var msgTx wire.MsgTx
-			if dErr := msgTx.Deserialize(bytes.NewReader(cp.UnsignedTx)); dErr == nil {
-				if c.inputsStillUnspent(ctx, cp.SelectedUTXOs) {
-					unsigned = &core.UnsignedTx{
-						MsgTx:         &msgTx,
-						SelectedUTXOs: cp.SelectedUTXOs,
-						FeeAtoms:      cp.FeeAtoms,
-						PaymentAtoms:  cp.PaymentAtoms,
-						ChangeAtoms:   cp.ChangeAtoms,
-						EstimatedSize: cp.EstimatedSize,
-						VaultScript:   cp.VaultScript,
-					}
-					checkpointBytes = tx.Checkpoint
-				}
-			}
+		if err := json.Unmarshal(tx.Checkpoint, &cp); err != nil {
+			return nil, nil, nil, fmt.Errorf("fail to unmarshal DCR checkpoint: %w", err)
 		}
-	}
-
-	if unsigned == nil {
+		if len(cp.UnsignedTx) == 0 {
+			return nil, nil, nil, errors.New("empty unsigned tx in DCR checkpoint")
+		}
+		var msgTx wire.MsgTx
+		if err := msgTx.Deserialize(bytes.NewReader(cp.UnsignedTx)); err != nil {
+			return nil, nil, nil, fmt.Errorf("fail to deserialize DCR checkpoint tx: %w", err)
+		}
+		unspent, err := c.inputsStillUnspent(ctx, cp.SelectedUTXOs)
+		if err != nil {
+			return nil, tx.Checkpoint, nil, fmt.Errorf("fail to verify DCR checkpoint vins: %w", err)
+		}
+		if !unspent {
+			c.logger.Warn().Stringer("in_hash", tx.InHash).Msg("checkpoint DCR vin already spent, aborting SignTx")
+			return nil, nil, nil, nil
+		}
+		unsigned = &core.UnsignedTx{
+			MsgTx:         &msgTx,
+			SelectedUTXOs: cp.SelectedUTXOs,
+			FeeAtoms:      cp.FeeAtoms,
+			PaymentAtoms:  cp.PaymentAtoms,
+			ChangeAtoms:   cp.ChangeAtoms,
+			EstimatedSize: cp.EstimatedSize,
+			VaultScript:   cp.VaultScript,
+		}
+		checkpointBytes = tx.Checkpoint
+	} else {
 		// Fetch live consensus-verified, PoS-approved (confirmations >= 2) vault UTXOs.
 		utxos, err := c.store.GetVerifiedUTXOs(ctx, c.rpc, vaultAddr.String(), core.MinSpendableConfirmations)
 		if err != nil {
@@ -166,6 +226,12 @@ func (c *Client) SignTx(tx stypes.TxOutItem, mayachainHeight int64) ([]byte, []b
 		}
 	}
 
+	if tx.Memo == "consolidate" {
+		if c.hasSignedDCRTx(tx, dcrSignerCacheHash(tx, unsigned.MsgTx.TxIn)) {
+			return nil, nil, nil, nil
+		}
+	}
+
 	signer, err := c.ksWrapper.GetSignable(tx.VaultPubKey, tss.NewUTXOSigningIntent(tx, mayachainHeight))
 	if err != nil {
 		return nil, checkpointBytes, nil, fmt.Errorf("fail to create DCR signable: %w", err)
@@ -211,17 +277,24 @@ func (c *Client) SignTx(tx stypes.TxOutItem, mayachainHeight int64) ([]byte, []b
 	return signed.RawBytes, nil, txIn, nil
 }
 
-func (c *Client) inputsStillUnspent(ctx context.Context, utxos []core.UTXO) bool {
+func (c *Client) inputsStillUnspent(ctx context.Context, utxos []core.UTXO) (bool, error) {
 	if len(utxos) == 0 {
-		return false
+		return false, nil
 	}
 	for _, u := range utxos {
 		txout, err := c.rpc.GetTxOut(ctx, u.TxID, u.Vout, wire.TxTreeRegular, false)
-		if err != nil || txout == nil || txout.Confirmations < core.MinSpendableConfirmations {
-			return false
+		if err != nil {
+			return false, fmt.Errorf("gettxout(%s:%d): %w", u.TxID, u.Vout, err)
+		}
+		if txout == nil {
+			return false, nil
+		}
+		if txout.Confirmations < core.MinSpendableConfirmations {
+			return false, fmt.Errorf("checkpoint input %s:%d has %d confirmations (need %d)",
+				u.TxID, u.Vout, txout.Confirmations, core.MinSpendableConfirmations)
 		}
 	}
-	return true
+	return true, nil
 }
 
 // BroadcastTx broadcasts a signed Decred transaction via sendrawtransaction(..., allowHighFees=true),
@@ -249,12 +322,14 @@ func (c *Client) BroadcastTx(txOut stypes.TxOutItem, payload []byte) (string, er
 		}
 	}
 
+	cacheHash := dcrSignerCacheHash(txOut, msgTx.TxIn)
+
 	_, err = c.rpc.SendRawTransaction(ctx, hex.EncodeToString(payload), true)
 	if err != nil {
 		if rpc.IsDuplicateTxErr(err) {
 			c.logger.Info().Str("hash", txHash).Msg("DCR tx already broadcast by another validator")
 			recordSelfTx()
-			if cacheErr := c.signerCacheManager.SetSigned(txOut.CacheHash(), txOut.CacheVault(c.GetChain()), txHash); cacheErr != nil {
+			if cacheErr := c.signerCacheManager.SetSignedWithTTL(cacheHash, txOut.CacheVault(c.GetChain()), txHash, c.cfg.SignerCacheExpiry); cacheErr != nil {
 				c.logger.Err(cacheErr).Msg("fail to mark DCR txout as signed")
 			}
 			return txHash, nil
@@ -264,7 +339,7 @@ func (c *Client) BroadcastTx(txOut stypes.TxOutItem, payload []byte) (string, er
 
 	recordSelfTx()
 	c.logger.Info().Str("hash", txHash).Msg("broadcast DCR tx successfully")
-	if cacheErr := c.signerCacheManager.SetSigned(txOut.CacheHash(), txOut.CacheVault(c.GetChain()), txHash); cacheErr != nil {
+	if cacheErr := c.signerCacheManager.SetSignedWithTTL(cacheHash, txOut.CacheVault(c.GetChain()), txHash, c.cfg.SignerCacheExpiry); cacheErr != nil {
 		c.logger.Err(cacheErr).Msg("fail to mark DCR txout as signed")
 	}
 	return txHash, nil
@@ -326,7 +401,7 @@ func (c *Client) consolidateUTXOs() {
 				c.logger.Err(err).Msg("fail to get verified DCR UTXOs for consolidation")
 				return
 			}
-			selected := core.SelectUTXOs(candidates, 1_000_000, utxosToSpend, 0, core.DustThresholdAtoms)
+			selected := core.SelectUTXOs(candidates, 0, utxosToSpend, utxosToSpend, core.DustThresholdAtoms)
 			if len(selected) < utxosToSpend {
 				return
 			}
@@ -348,9 +423,6 @@ func (c *Client) consolidateUTXOs() {
 				Memo:        mem.NewConsolidateMemo().String(),
 				MaxGas:      nil,
 				GasRate:     int64(feeRate),
-			}
-			if c.signerCacheManager.HasSigned(txOutItem.CacheHash()) {
-				return
 			}
 			height, err := c.bridge.GetBlockHeight()
 			if err != nil {

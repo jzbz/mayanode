@@ -431,3 +431,66 @@ func (f *FinalityChecker) dropGoneTx(txid string, checked *TxBlock) reorg.TxChec
 	f.unprovenTxs.Delete(txid)
 	return reorg.TxStatusErrata
 }
+
+// VerifyTxPresence checks whether a previously broadcast outbound txid is live
+// on Decred (mempool, unvoted tip, or PoS-approved canonical block) versus
+// definitively absent (not found, orphaned, or stakeholder-disapproved even
+// when dcrd --txindex still reports positive Confirmations). Transient RPC
+// errors return TxPresenceAmbiguous so the caller fails closed.
+func VerifyTxPresence(ctx context.Context, client rpc.DCRRPC, txid string) TxPresence {
+	if client == nil || strings.TrimSpace(txid) == "" {
+		return TxPresenceAmbiguous
+	}
+	tx, err := client.GetRawTransactionVerbose(ctx, txid)
+	if err != nil {
+		if rpc.IsTxNotFoundErr(err) {
+			return TxPresenceNotFound
+		}
+		return TxPresenceAmbiguous
+	}
+	if tx == nil {
+		return TxPresenceAmbiguous
+	}
+	if tx.BlockHash == "" {
+		// Still pending in mempool; do not allow re-sign.
+		return TxPresenceFound
+	}
+	if tx.Confirmations < 1 {
+		// Orphaned off-chain txindex entry.
+		return TxPresenceNotFound
+	}
+	hdrC, err := client.GetBlockHeaderVerbose(ctx, tx.BlockHash)
+	if err != nil {
+		if rpc.IsBlockNotFoundErr(err) {
+			return TxPresenceNotFound
+		}
+		return TxPresenceAmbiguous
+	}
+	if hdrC == nil || hdrC.Confirmations < 1 {
+		return TxPresenceNotFound
+	}
+	if hdrC.Confirmations == 1 || hdrC.NextHash == "" {
+		// Mined in the unvoted tip block; still live, do not re-sign.
+		return TxPresenceFound
+	}
+	hdrNext, err := client.GetBlockHeaderVerbose(ctx, hdrC.NextHash)
+	if err != nil || hdrNext == nil || hdrNext.Confirmations < 1 {
+		return TxPresenceAmbiguous
+	}
+	if (hdrNext.VoteBits & VoteBitsApprovedMask) == 0 {
+		// Stakeholder-disapproved regular tree: outputs were rolled back even
+		// though dcrd --txindex reports positive confirmations. Double-check
+		// mempool in case dcrd re-queued the tx after disapproval.
+		mempoolTxs, mErr := client.GetRawMempool(ctx)
+		if mErr != nil {
+			return TxPresenceAmbiguous
+		}
+		for _, id := range mempoolTxs {
+			if strings.EqualFold(id, txid) {
+				return TxPresenceFound
+			}
+		}
+		return TxPresenceNotFound
+	}
+	return TxPresenceFound
+}
