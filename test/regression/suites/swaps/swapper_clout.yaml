@@ -1,0 +1,328 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: tx-mimir
+key: CloutLimit
+value: 40000000000000
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_btc_fox }}
+asserts:
+  - .address == "{{ addr_btc_fox }}"
+  - .score|tonumber == 0
+  - .reclaimed|tonumber == 0
+  - .spent|tonumber == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_eth_fox }}
+asserts:
+  - .address == "{{ addr_eth_fox }}"
+  - .score|tonumber == 0
+  - .reclaimed|tonumber == 0
+  - .spent|tonumber == 0
+---
+########################################################################################
+# double swap
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 3 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "5000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+  block_height: 3
+  finalise_height: 3
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/{{ observe_txid 3 }}
+asserts:
+  - .actions[].clout_spent | not
+  - .actions[].chain == "ETH"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0]|.in_hash == "{{ observe_txid 3 }}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_btc_fox }}
+asserts:
+  - .address == "{{ addr_btc_fox }}"
+  - .score|tonumber == 20748698480
+  - .reclaimed|tonumber == 0
+  - .spent|tonumber == 20748698480
+  - .last_spent_height == 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_eth_fox }}
+asserts:
+  - .address == "{{ addr_eth_fox }}"
+  - .score|tonumber == 20748698481
+  - .reclaimed|tonumber == 0
+  - .spent|tonumber == 20748698481
+  - .last_spent_height == 3
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 4 }}'
+    chain: ETH
+    from_address: {{ addr_eth_dog }}
+    to_address: {{ addr_eth_fox }}
+    coins:
+      - amount: "40541781"
+        asset: "ETH.ETH"
+        decimals: 8
+    gas:
+      - amount: "960000"
+        asset: "ETH.ETH"
+    memo: "OUT:{{ observe_txid 3 }}"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+  clout_spent: "41497396961"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_btc_fox }}
+asserts:
+  - .address == "{{ addr_btc_fox }}"
+  - .score|tonumber == 20748698480
+  - .reclaimed|tonumber == 20748698480
+  - .spent|tonumber == 20748698480
+  - .last_spent_height == 3
+  - .last_reclaim_height == 4
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_eth_fox }}
+asserts:
+  - .address == "{{ addr_eth_fox }}"
+  - .score|tonumber == 20748698481
+  - .reclaimed|tonumber == 20748698481
+  - .spent|tonumber == 20748698481
+  - .last_spent_height == 3
+  - .last_reclaim_height == 4
+---
+########################################################################################
+# clout reset
+########################################################################################
+type: tx-mimir
+key: CloutReset
+value: 10
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 4 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "5000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+  block_height: 3
+  finalise_height: 3
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 11
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_btc_fox }}
+asserts:
+  - .address == "{{ addr_btc_fox }}"
+  - .score|tonumber == 38191200115
+  - .reclaimed|tonumber == 20748698480
+  - .spent|tonumber == 58939898595
+  - .last_spent_height == 6
+  - .last_reclaim_height == 4
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_eth_fox }}
+asserts:
+  - .address == "{{ addr_eth_fox }}"
+  - .score|tonumber == 38191200118
+  - .reclaimed|tonumber == 20748698481
+  - .spent|tonumber == 58939898599
+  - .last_spent_height == 6
+  - .last_reclaim_height == 4
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 5 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "5000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+  block_height: 3
+  finalise_height: 3
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_btc_fox }}
+asserts:
+  - .address == "{{ addr_btc_fox }}"
+  - .score|tonumber == 52999572160
+  - .reclaimed|tonumber == 58939898595
+  - .spent|tonumber == 111939470755
+  - .last_spent_height == 17
+  - .last_reclaim_height == 4
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/{{ addr_eth_fox }}
+asserts:
+  - .address == "{{ addr_eth_fox }}"
+  - .score|tonumber == 52999572165
+  - .reclaimed|tonumber == 58939898599
+  - .spent|tonumber == 111939470764
+  - .last_spent_height == 17
+  - .last_reclaim_height == 4
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 6 }}'
+    chain: ETH
+    from_address: {{ addr_eth_dog }}
+    to_address: {{ addr_eth_fox }}
+    coins:
+      - amount: "34179312"
+        asset: "ETH.ETH"
+        decimals: 8
+    gas:
+      - amount: "960000"
+        asset: "ETH.ETH"
+    memo: "OUT:{{ observe_txid 4 }}"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 7 }}'
+    chain: ETH
+    from_address: {{ addr_eth_dog }}
+    to_address: {{ addr_eth_fox }}
+    coins:
+      - amount: "29221016"
+        asset: "ETH.ETH"
+        decimals: 8
+    gas:
+      - amount: "960000"
+        asset: "ETH.ETH"
+    memo: "OUT:{{ observe_txid 5 }}"
+  block_height: 17
+  finalise_height: 17
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+########################################################################################
+# swapper clout w/ dex agg
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1000000000000"
+    asset: "cacao"
+memo: "=:e:{{ addr_eth_fox }}::::6f3848:19e4348"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# check that no swapper clout is applied
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - |
+    .[0] == {
+      chain: "ETH",
+      to_address: "0xe3c64974c78f5693bd2bc68b3221d58df5c6e877",
+      vault_pub_key: "tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx",
+      coin: {
+          asset: "ETH.ETH",
+          amount: "66126557"
+      },
+      memo: "OUT:347A731D7D756B7C7408258529EDF1C66134678634DAB1CFD9E9353A79B74FC8",
+      max_gas: [
+          {
+              asset: "ETH.ETH",
+              amount: "960000",
+              decimals: 8
+          }
+      ],
+        gas_rate: 120,
+      in_hash: "347A731D7D756B7C7408258529EDF1C66134678634DAB1CFD9E9353A79B74FC8",
+      aggregator: "0x69800327b38A4CeF30367Dec3f64c2f2386f3848",
+      aggregator_target_asset: "0x6f67873ebc41ed88B08A9265Bd16480f819e4348",
+      aggregator_target_limit: "0",
+      height: 20,
+      "clout_spent": "0"
+    }

@@ -1,0 +1,183 @@
+{{ template "5-validators-btc-eth-pool-state.yaml" }}
+---
+########################################################################################
+# set OperationalVotesMin to 3 so 3/5 vote is needed to change mimir
+########################################################################################
+type: state
+genesis:
+  app_state:
+    mayachain:
+      mimirs:
+        - key: OPERATIONALVOTESMIN
+          value: "1"
+        - key: HALTSIGNING
+          value: "0"
+        - key: SOLVENCYHALTBTCCHAIN
+          value: "5"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTSIGNING == 0
+---
+########################################################################################
+# 1/5 set mimir to 1, OperationalVotesMin is 1, so 1 vote is enough to change mimir
+########################################################################################
+type: tx-mimir
+key: HaltSigning
+value: 1
+signer: {{ addr_maya_fox }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTSIGNING == 1
+---
+########################################################################################
+# Now change the economic mimir OperationalVotesMin to 3, which needs supermajority (=4)
+########################################################################################
+type: tx-mimir
+key: OperationalVotesMin
+value: 3
+signer: {{ addr_maya_fox }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .OPERATIONALVOTESMIN == 1
+---
+########################################################################################
+# 2/5 set OperationalVotesMin to 3, no supermajority yet, no change
+########################################################################################
+type: tx-mimir
+key: OperationalVotesMin
+value: 3
+signer: {{ addr_maya_frog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .OPERATIONALVOTESMIN == 1
+---
+########################################################################################
+# 3/5 set OperationalVotesMin to 3, no supermajority yet, no change
+########################################################################################
+type: tx-mimir
+key: OperationalVotesMin
+value: 3
+signer: {{ addr_maya_goat }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .OPERATIONALVOTESMIN == 1
+---
+########################################################################################
+# 4/5 set OperationalVotesMin to 3, supermajority reached, mimir should change
+########################################################################################
+type: tx-mimir
+key: OperationalVotesMin
+value: 3
+signer: {{ addr_maya_pig }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .OPERATIONALVOTESMIN == 3
+---
+########################################################################################
+# 1/5 set mimir to 1, 3 votes not reached yet, mimir doesn't change
+########################################################################################
+type: tx-mimir
+key: HaltSigning
+value: 2
+signer: {{ addr_maya_fox }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTSIGNING == 1
+---
+########################################################################################
+# 2/5 set mimir to 1, 3 votes not reached yet, mimir doesn't change
+########################################################################################
+type: tx-mimir
+key: HaltSigning
+value: 2
+signer: {{ addr_maya_cat }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTSIGNING == 1
+---
+########################################################################################
+# 3/5 set mimir to 1, 3 votes reached, mimir should change to 1
+########################################################################################
+type: tx-mimir
+key: HaltSigning
+value: 2
+signer: {{ addr_maya_frog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTSIGNING == 2
+---
+########################################################################################
+# node votes cannot clear a network-set solvency halt, even with 3 votes
+########################################################################################
+type: tx-mimir
+key: SolvencyHaltBTCChain
+value: 0
+signer: {{ addr_maya_fox }}
+---
+type: tx-mimir
+key: SolvencyHaltBTCChain
+value: 0
+signer: {{ addr_maya_cat }}
+---
+type: tx-mimir
+key: SolvencyHaltBTCChain
+value: 0
+signer: {{ addr_maya_frog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SOLVENCYHALTBTCCHAIN == 5
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/nodes_all
+asserts:
+  - .mimirs // [] | map(select(.key == "SOLVENCYHALTBTCCHAIN")) | length == 0

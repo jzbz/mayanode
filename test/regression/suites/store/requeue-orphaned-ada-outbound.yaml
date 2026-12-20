@@ -1,0 +1,252 @@
+{{ template "default-state.yaml" }}
+---
+########################################################################################
+# v131 requeue of an ADA outbound orphaned by the v1.130.0 failed-outbound recovery bug.
+#
+# Seeds an inbound voter with one ADA Action and NO OutTxs: the outbound was scheduled
+# but never signed, and the v1.130.0 recovery path could not rescue it because it derived
+# the vault address from the secp256k1 key, which cannot produce an ADA address. The
+# error path left the txout item without the BlankTxID sentinel and without a reschedule,
+# and LackSigning inspects each txout height exactly once — so the Action has been
+# dangling ever since (mainnet tx D2D265FE...B7CEA).
+#
+# migrateStoreV131 -> requeueDanglingActions schedules a fresh outbound to the same
+# recipient for the same amount, repointing BOTH vault keys at the active asgard. The
+# ed25519 key matters: this queues via UnSafeAddTxOutItem -> addToBlockOut, which appends
+# verbatim and does not backfill it the way prepareTxOutItem would.
+#
+# The action's ed25519 key below is deliberately seeded to the *cat* key to represent a
+# churn since the original scheduling; the migration must overwrite it with dog's.
+########################################################################################
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "130"
+      network_fees:
+        - chain: ADA
+          transaction_fee_rate: "732"
+          transaction_size: "35000"
+      pools:
+        - LP_units: "10000000000000"
+          asset: ADA.ADA
+          balance_asset: "1000000000000"
+          balance_cacao: "10000000000000"
+          decimals: "6"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+      liquidity_providers:
+        - asset: "ADA.ADA"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_ada_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ADA
+          coins:
+            - amount: "${VAULT_ADA_BALANCE=1000000000000000}"
+              asset: ADA.ADA
+              decimals: "6"
+          inbound_tx_count: "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_dog }}
+          pub_key_eddsa: {{ pubkey_dog_eddsa }}
+          status: ActiveVault
+          type: AsgardVault
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          bond: "100000000000000"
+          version: "1.130.0"
+      observed_tx_in_voters:
+        - tx_id: "4444444444444444444444444444444444444444444444444444444444444444"
+          height: "1"
+          finalised_height: "1"
+          updated_vault: true
+          tx:
+            status: "done"
+            block_height: "1"
+            signers: []
+            observed_pub_key: {{ pubkey_dog }}
+            keysign_ms: "0"
+            finalise_height: "1"
+            tx:
+              id: "4444444444444444444444444444444444444444444444444444444444444444"
+              chain: "DASH"
+              from_address: {{ addr_dash_cat }}
+              to_address: {{ addr_dash_dog }}
+              coins:
+                - asset: "DASH.DASH"
+                  amount: "795109"
+                  decimals: "8"
+              gas:
+                - asset: "DASH.DASH"
+                  amount: "306"
+                  decimals: "8"
+              memo: "=:ADA.ADA:{{ addr_ada_cat }}"
+          txs:
+            - status: "done"
+              block_height: "1"
+              signers: []
+              observed_pub_key: {{ pubkey_dog }}
+              keysign_ms: "0"
+              finalise_height: "1"
+              tx:
+                id: "4444444444444444444444444444444444444444444444444444444444444444"
+                chain: "DASH"
+                from_address: {{ addr_dash_cat }}
+                to_address: {{ addr_dash_dog }}
+                coins:
+                  - asset: "DASH.DASH"
+                    amount: "795109"
+                    decimals: "8"
+                gas:
+                  - asset: "DASH.DASH"
+                    amount: "306"
+                memo: "=:ADA.ADA:{{ addr_ada_cat }}"
+          actions:
+            - chain: "ADA"
+              to_address: "{{ addr_ada_cat }}"
+              vault_pub_key: {{ pubkey_dog }}
+              # stale ed25519 key from before the (simulated) churn
+              vault_pub_key_eddsa: {{ pubkey_cat_eddsa }}
+              coin:
+                asset: ADA.ADA
+                amount: "106394300"
+              memo: "OUT:4444444444444444444444444444444444444444444444444444444444444444"
+              max_gas:
+                - asset: ADA.ADA
+                  amount: "25620000"
+                  decimals: "6"
+              gas_rate: "732"
+              in_hash: "4444444444444444444444444444444444444444444444444444444444444444"
+              clout_spent: "0"
+---
+type: create-blocks
+count: 1
+---
+# Before migration: one dangling ADA action, no out_txs, nothing queued.
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/4444444444444444444444444444444444444444444444444444444444444444
+asserts:
+  - .actions|length == 1
+  - .actions[0].chain == "ADA"
+  - (.out_txs // [])|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+# Trigger the v131 store migration.
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.131.0"
+---
+type: create-blocks
+count: 3
+---
+# After migration: a fresh ADA outbound to the same recipient for the same amount.
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0]|.in_hash == "4444444444444444444444444444444444444444444444444444444444444444"
+  - .[0]|.chain == "ADA"
+  - .[0]|.to_address == "{{ addr_ada_cat }}"
+  - .[0]|.coin.amount == "106394300"
+  # Both vault keys must belong to the active asgard. The stale cat ed25519 key seeded
+  # above must have been overwritten -- otherwise bifrost cannot sign and the outbound
+  # strands a second time.
+  - .[0]|.vault_pub_key == "{{ pubkey_dog }}"
+  - .[0]|.vault_pub_key_eddsa == "{{ pubkey_dog_eddsa }}"
+---
+# The outbound fee is not deducted a second time: the recipient still gets the full
+# amount that was originally scheduled.
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/4444444444444444444444444444444444444444444444444444444444444444
+asserts:
+  - .actions|length == 1
+  - .actions[0]|.coin.amount == "106394300"
+  - .actions[0]|.vault_pub_key_eddsa == "{{ pubkey_dog_eddsa }}"
+---
+# Observe the replacement outbound being sent on ADA.
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "5555555555555555555555555555555555555555555555555555555555555555"
+      chain: ADA
+      from_address: {{ addr_ada_dog }}
+      to_address: "{{ addr_ada_cat }}"
+      coins:
+        - amount: "106394300"
+          asset: "ADA.ADA"
+          decimals: 6
+      gas:
+        - amount: "25620000"
+          asset: "ADA.ADA"
+          decimals: 6
+      memo: "OUT:4444444444444444444444444444444444444444444444444444444444444444"
+    gas_rate: "732"
+    block_height: 5
+    finalise_height: 5
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 2
+---
+# The queue is cleared and the outbound is recorded against the inbound.
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/4444444444444444444444444444444444444444444444444444444444444444
+asserts:
+  - .out_txs|length == 1
+  - .out_txs[0]|.id == "5555555555555555555555555555555555555555555555555555555555555555"
+  - .out_txs[0]|.chain == "ADA"
+  - .out_txs[0]|.to_address == "{{ addr_ada_cat }}"
+  - .out_txs[0]|.coins[]|select(.asset=="ADA.ADA")|.amount == "106394300"
+---
+# The vault is debited coin+gas exactly once, on the real send. The requeue itself moves
+# no funds, so this proves the rescue does not double-spend.
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .|length == 1
+  - .[0].status == "ActiveVault"
+  - .[0].coins[]|select(.asset=="ADA.ADA")|.amount|tonumber == ${VAULT_ADA_BALANCE} - 106394300 - 25620000

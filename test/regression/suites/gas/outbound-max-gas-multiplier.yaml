@@ -1,0 +1,69 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-3usd-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Least Authority Issue B, single source of truth (MR !812 review): the gas
+# headroom for non-gas-asset outbounds is the on-chain
+# TokenOutboundMaxGasMultiplier (default 3). Bifrost signs with it and
+# consensus validates with it. An honest ERC20 outbound that spends inside
+# the default 3x band (scheduled max_gas is 960000; 2000000 is ~2.1x) must be
+# matched and must not slash. outbound-max-gas-multiplier-mimir.yaml lowers
+# the multiplier via mimir and observes the same outbound getting slashed.
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "1500000000000"
+    asset: "cacao"
+memo: "=:${ASSET=ETH.USDX-0X9999999999999999999999999999999999999999}:{{ addr_eth_cat }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].max_gas[0].amount == "960000"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: ETH
+      from_address: {{ addr_eth_dog }}
+      to_address: {{ addr_eth_cat }}
+      coins:
+        - amount: "5853726600"
+          asset: "${ASSET}"
+          decimals: 8
+      gas:
+        - amount: "2000000" # ~2.1x scheduled max_gas, inside the default 3x headroom
+          asset: "ETH.ETH"
+      memo: "OUT:{{ native_txid 1 }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0 # matched and cleared
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[]|.result.events[]|select(.type=="slash")]|length == 0' # honest signer not slashed
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTETHCHAIN == null

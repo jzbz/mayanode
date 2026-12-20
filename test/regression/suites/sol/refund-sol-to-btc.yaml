@@ -1,0 +1,104 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-sol-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# SOL -> BTC cannot be paid: OUT:<88-character SOL id> is 92 bytes and BTC carries an
+# 80-byte OP_RETURN. The quote rejects the route, and an inbound is refunded in SOL.
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: SOL.SOL
+  to_asset: BTC.BTC
+  amount: "100000000"
+  destination: {{ addr_btc_fox }}
+asserts:
+  - .error|test("route unsupported")
+---
+# BTC -> SOL is fine (=:SOL.SOL:<44> fits the BTC memo)
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: BTC.BTC
+  to_asset: SOL.SOL
+  amount: "1000000"
+  destination: {{ addr_sol_fox }}
+asserts:
+  - .memo == "=:SOL.SOL:{{ addr_sol_fox }}"
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ sol_txid 1 }}"
+      chain: SOL
+      from_address: {{ addr_sol_fox }}
+      to_address: {{ addr_sol_dog }}
+      coins:
+        - amount: "100000000" # 1 SOL
+          asset: "SOL.SOL"
+          decimals: 9
+      gas:
+        - amount: "500"
+          asset: "SOL.SOL"
+      memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# no BTC outbound, a SOL refund to the sender instead
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].chain == "SOL"
+  - .[0].to_address == "{{ addr_sol_fox }}"
+  - .[0].vault_pub_key_eddsa == "{{ pubkey_dog_eddsa }}"
+  - .[0].memo == "REFUND:{{ sol_txid 1 }}"
+  - .[0].coin.amount == "${SOL_REFUND=99999250}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .txs[].result.events[]|select(.type == "refund")|.reason|test("outbound memo length")
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ sol_txid 2 }}"
+      chain: SOL
+      from_address: {{ addr_sol_dog }}
+      to_address: {{ addr_sol_fox }}
+      coins:
+        - amount: "${SOL_REFUND}"
+          asset: "SOL.SOL"
+          decimals: 9
+      gas:
+        - amount: "500"
+          asset: "SOL.SOL"
+      memo: "REFUND:{{ sol_txid 1 }}"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/status/{{ sol_txid 1 }}
+asserts:
+  - .out_txs[0].id == "{{ sol_txid 2 }}"
+  - .out_txs[0].memo == "REFUND:{{ sol_txid 1 }}"

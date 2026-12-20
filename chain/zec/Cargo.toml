@@ -1,0 +1,109 @@
+[package]
+name = "zec"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "zec"
+crate-type = [
+  "staticlib",
+  "rlib",
+] # staticlib for FFI, rlib for examples and tests
+
+[dependencies]
+# UniFFI dependencies for Go bindings (optional)
+uniffi = { version = "0.25.3", features = ["build"], optional = true }
+
+tracing = "0.1.41"
+tracing-attributes = "0.1.28"
+tracing-subscriber = { version = "0.3.19", features = [
+  "fmt",
+  "env-filter",
+  "time",
+] }
+
+anyhow = "1.0.94"
+thiserror = "1.0"                                                                # For defining custom errors
+hex = "0.4"                                                                      # If you need hex encoding/decoding
+serde = { version = "1.0.215", features = ["derive"] }
+serde_json = "1.0.133"
+reqwest = { version = "0.12", features = ["json", "blocking"], optional = true }
+once_cell = "1.21.3"
+bincode = "1.3.3"
+bitflags = "2.5.0"
+incrementalmerkletree = "0.9"
+
+
+blake2b_simd = "1.0.2"
+rand_core = { version = "0.10" }                          # For OsRng
+secp256k1 = { version = "0.33", features = ["recovery"] }
+rand = { version = "0.10", features = ["chacha"] }
+bip32 = { version = "0.6", default-features = false }
+bip0039 = { version = "0.12" }
+subtle = { version = "2.2.3", default-features = false }
+sha2 = "0.10"
+ripemd = "0.1"
+
+
+zcash_keys = { version = "=0.18.0-pre.0", features = [
+  "test-dependencies",
+  "transparent-inputs",
+  "sapling",
+  "orchard",
+] }
+zcash_protocol = { version = "=0.12.0-pre.0", features = ["local-consensus"] }
+zcash_primitives = { version = "=0.32.0-pre.0", features = [
+  "transparent-inputs",
+  "non-standard-fees",
+] }
+zcash_proofs = { version = "=0.32.0-pre.0", features = ["bundled-prover"] }
+zcash_transparent = { version = "=0.13.0-pre.0", features = [
+  "transparent-inputs",
+] }
+zcash_address = { version = "=0.15.0-pre.0" }
+# The address decoder v1.135.0 shipped with (librustzcash 993e39ff, sapling-crypto
+# 0.7, orchard 0.15 at the patched revision below). Every address rule gated
+# below network version 1.136.0 decodes through these so its verdicts stay
+# identical to the v1.135.0 library during the rolling upgrade (src/addr_v135.rs).
+zcash_address_v135 = { package = "zcash_address", git = "https://github.com/zcash/librustzcash.git", rev = "993e39ff3f5a1e3abda8b53c0a88319390424582" }
+zcash_protocol_v135 = { package = "zcash_protocol", git = "https://github.com/zcash/librustzcash.git", rev = "993e39ff3f5a1e3abda8b53c0a88319390424582" }
+sapling_v135 = { package = "sapling-crypto", version = "=0.7.0", default-features = false }
+orchard_v135 = { package = "orchard", version = "=0.15.0-pre.2", default-features = false }
+zcash_encoding = { version = "=0.6.0-pre.0" }
+zcash_note_encryption = "0.5.1"
+zcash_script = "=0.7.0-pre.0"
+zip32 = "0.3"
+uniffi_bindgen = "0.29.4"
+
+sapling = { package = "sapling-crypto", version = "=0.10.0-pre.0", default-features = false, features = [
+  "circuit",
+] }
+orchard = { version = "=0.17.0-pre.0", default-features = false, features = [
+  "circuit",
+] }
+jubjub = "0.11"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+  'cfg(zcash_unstable, values("zfuture"))',
+] }
+
+[features]
+default = []
+uniffi = ["dep:uniffi"]
+# Shielded functionality (Sapling/Orchard send/decrypt/witness)
+shielded = []
+# E2E integration helpers (HTTP client, regtest integration)
+# e2e implies shielded so E2E always has shielded code available
+e2e = ["shielded", "dep:reqwest"]
+
+[build-dependencies]
+uniffi = { version = "0.25.3", features = ["build"] } # For build.rs
+
+[dev-dependencies]
+nonempty = "0.11"
+
+# The orchard revision the v1.135.0 library was built with; applies only to the
+# 0.15 line pulled in by the *_v135 crates above.
+[patch.crates-io]
+orchard = { git = "https://github.com/zcash/orchard", rev = "475ef0ff77d45aebff93cb039d639250d82518a3" }

@@ -1,0 +1,540 @@
+########################################################################################
+# Bifrost
+########################################################################################
+
+bifrost:
+  # leveldb defaults to start, plus 10 bit per key filter
+  observer_leveldb: &default-leveldb
+    filter_bits_per_key: 10
+    compaction_table_size_multiplier: 1
+    write_buffer: 4194304
+    block_cache_capacity: 8388608
+    compact_on_init: true
+
+  metrics:
+    enabled: true
+    pprof_enabled: false
+    listen_port: 9000
+    read_timeout: 30s
+    write_timeout: 30s
+    chains:
+      - ADA
+      - ARB
+      - BCH
+      - BSC
+      - BTC
+      - DASH
+      - ETH
+      - KUJI
+      - SOL
+      - THOR
+      - TRON
+      - XRD
+      - ZEC
+  mayachain:
+    chain_id: mayachain
+    chain_host: localhost:1317
+    chain_rpc: ""
+    chain_home_folder: ""
+    signer_name: ""
+  signer:
+    backup_keyshares: true
+    signer_db_path: /var/data/bifrost/signer_db
+    retry_interval: 2s
+    reschedule_buffer_blocks: 150 # 15 minutes
+    block_scanner:
+      chain_id: MAYA
+      rpc_host: 127.0.0.1:26657
+      start_block_height: 0
+      block_retry_interval: 10s
+      block_height_discover_back_off: 5s
+      block_scan_processors: 1
+      start_block: "0"
+      http_request_timeout: 30s
+      http_request_read_timeout: 30s
+      http_request_write_timeout: 30s
+      max_http_request_retry: "10"
+    leveldb: *default-leveldb
+    auto_observe: false
+    keygen_timeout: 5m
+    keysign_timeout: 45s
+    party_timeout: 45s
+    pre_param_timeout: 5m
+  tss:
+    rendezvous: asgard
+    p2p_port: 5040
+    info_address: ":6040"
+    bootstrap_peers: ""
+    external_ip: ""
+    max_keyshare_recover_scan_blocks: 100
+  exinfo:
+    haltchain_known_thorchain_chains:
+      - AVAX
+      - BNB
+      - BTC
+      - THOR
+  chains:
+    btc: &default-chain
+      disabled: false
+      signer_cache_expiry: 72h # outbound signer cache TTL; see SkipSignerCache<CHAIN> mimir
+      chain_id: BTC
+      username: mayachain
+      password: password
+      authorization_bearer: "" # EVM chains only: "Authorization: Bearer" token for rpc_host
+      http_post_mode: 1
+      disable_tls: 1
+      parallel_mempool_scan: 5
+      mempool_tx_id_cache_size: 1_000_000
+      transaction_batch_size: 500 # Caps per-scan mempool candidate work, including Dash InstantSend.
+      scanner_leveldb:
+        <<: *default-leveldb
+        compaction_table_size_multiplier: 10
+        write_buffer: 20971520 # 20mb
+        block_cache_capacity: 536870912 # 512mb
+
+      # the following defaults must be defined to override with environment
+      chain_host: ""
+      chain_network: ""
+      rpc_host: ""
+      cosmos_grpc_host: ""
+      cosmos_grpc_tls: ""
+      opt_to_retire: false
+      solvency_blocks: 0
+      max_gas_tip_percentage: 0
+      max_pending_nonces: 0
+      fixed_outbound_gas_rate: false
+      reconstruct_liabilities_concurrency: 0
+      # generic EVM client finality: empty uses the built-in rule for the chain
+      # (instant for ARB/AVAX); instant | confirmations | finalized otherwise
+      finality: ""
+      confirmations: 0
+      # EVM chains: EIP-155 chain id the RPC must report; 0 = built-in value for the
+      # chain and network (bifrost refuses to start on a mismatch)
+      expected_chain_id: 0
+      # UTXO chains (BCH only today): least confirmations of an inbound, and the
+      # network fee rate clamp in sats per byte; 0 = the client's built-in value.
+      # All are part of what nodes vote on and must be identical on every node.
+      min_confirmations: 0
+      min_sats_per_byte: 0
+      max_sats_per_byte: 0
+
+      # instant-send is specific to dash but must be defined here to override with environment
+      instant_send: &default-instant-send
+        enabled: false
+        usd_threshold: 0
+        min_fee_rate_sat_per_vbyte: 0
+        max_mempool_age: 0
+
+      block_scanner: &default-block-scanner
+        max_reorg_rescan_blocks: 72 # 12h
+        chain_id: BTC
+        chain_api: ""
+        enforce_block_height: false
+        block_scan_processors: 1
+        block_height_discover_back_off: 5s
+        block_retry_interval: 10s
+        http_request_timeout: 30s
+        http_request_read_timeout: 30s
+        http_request_write_timeout: 30s
+        max_http_request_retry: 10
+        db_path: /var/data/bifrost/observer
+        max_contract_tx_logs: 0
+
+        # the following defaults must be defined to override with environment
+        rpc_host: ""
+        start_block_height: 0
+        cosmos_grpc_host: ""
+        cosmos_grpc_tls: false
+        gas_cache_blocks: 0
+        whitelist_tokens: []
+        reference_address: ""
+        secondary_chain_api: ""
+        concurrency: 0
+        max_gas_limit: 0
+        gas_price_resolution: 1 # 1 satoshi (UTXO default)
+        max_resume_block_lag: 24h
+        max_healthy_lag: 30m
+        transaction_batch_size: 500
+        fixed_gas_rate: 0
+        observation_flexibility_blocks: 3
+        solana: # Solana vault scanner only, see the sol chain
+          scan_interval: 0s
+          fee_update_interval: 0
+          fee_sample_slots: 0
+          max_signature_pages: 0
+          max_tx_fetch_per_scan: 0
+
+    bnb:
+      <<: *default-chain
+      chain_id: BNB
+      disabled: true
+      max_pending_nonces: 0
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 0 # BNB has instant finality
+        chain_id: BNB
+        chain_api: ""
+        block_height_discover_back_off: 0.3s
+        observation_flexibility_blocks: 2
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+
+    eth:
+      <<: *default-chain
+      chain_id: ETH
+      # EVM rpc auth (default none): bearer wins, else basic auth if both are set
+      username: ""
+      password: ""
+      max_gas_tip_percentage: 20
+      reconstruct_liabilities_concurrency: 8
+      max_pending_nonces: 3
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 96 # 3 epochs
+        gas_cache_blocks: 40
+        concurrency: 1
+        chain_id: ETH
+        chain_api: ""
+        max_gas_limit: 100000
+        max_contract_tx_logs: 200
+        gas_price_resolution: 1 # 1 gwei
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+
+    avax:
+      <<: *default-chain
+      chain_id: AVAX
+      # EVM rpc auth (default none): bearer wins, else basic auth if both are set
+      username: ""
+      password: ""
+      solvency_blocks: 100
+      disabled: true
+      reconstruct_liabilities_concurrency: 8
+      max_pending_nonces: 0
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 0 # avax has guaranteed finality
+        concurrency: 1
+        chain_id: AVAX
+        chain_api: ""
+        gas_cache_blocks: 40
+        gas_price_resolution: 10 # 10 navax
+        max_gas_limit: 100000
+        max_contract_tx_logs: 200
+        whitelist_tokens: # stable coins only
+          - 0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7 # USDT
+          - 0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E # USDC
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+    arb:
+      <<: *default-chain
+      chain_id: ARB
+      # EVM rpc auth (default none): bearer wins, else basic auth if both are set
+      username: ""
+      password: ""
+      solvency_blocks: 800
+      reconstruct_liabilities_concurrency: 8
+      max_pending_nonces: 3
+
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 0 # ARB finality via optimistic rollup
+        concurrency: 1
+        chain_id: ARB
+        chain_api: ""
+        gas_cache_blocks: 40
+        gas_price_resolution: 10 # 10 mwei (0.1 gwei)
+        observation_flexibility_blocks: 960 # 4 minutes
+        max_gas_limit: 500000
+        max_contract_tx_logs: 200
+        whitelist_tokens: # stable coins only
+          - 0xFD086BC7CD5C481DCC9C85EBE478A1C0B69FCBB9 # Tether USD
+          - 0xAF88D065E77C8CC2239327C5EDB3A432268E5831 # Circle USD Coin
+          - 0x429FED88F10285E61B12BDF00848315FBDFCC341 # THORWallet Governance Token
+          - 0x5979d7b546e38e414f7e9822514be443a4800529 # Wrapped liquid staked Ether 2.0
+          - 0xAFD091F140C21770F4E5D53D26B2859AE97555AA # Mayan Gold
+          - 0x912CE59144191C1204E64559FE8253A0E49E6548 # Arbitrum
+          - 0xFC5A1A6EB076A2C7AD06ED22C90D7E710E35AD0A # GMX
+          - 0x2F2A2543B76A4166549F7AAB2E75BEF0AEFC5B0F # Wrapped Bitcoin
+          - 0x18C11FD286C5EC11C3B683CAA813B77F5163A122 # Gains Network
+          - 0xFA7F8980B0F1E64A2062791CC3B0871572F1F7F0 # Uniswap
+          - 0xF97F4DF75117A78C1A5A0DBB814AF92458539FB4 # Chainlink
+          - 0xDA10009CBD5D07DD0CECC66161FC93D7C9000DA1 # Dai
+          - 0xD4D42F0B6DEF4CE0383636770EF773390D85C61A # Sushi
+          - 0x25D887CE7A35172C62FEBFD67A1856F20FAEBB00 # Pepe
+          - 0x93864d81175095DD93360FFA2A529b8642F76A6E # LEO
+          - 0x180F7cF38805d1be95C7632F653E26B0838e2969 # XDEFI
+          - 0x9F41b34f42058a7b74672055a5fae22c4b113Fd1 # Yum
+          - 0xe6d40F7a705BD83Ae0E52f8628A8C8f2E6E8b5B3 # FORTUN
+          - 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1 # WETH
+          - 0x0c880f6761F1af8d9Aa9C466984b80DAb9a8c9e8 # PENDLE
+          - 0x11cDb42B0EB46D95f990BeDD4695A6e3fA034978 # Curve DAO
+          - 0x498Bf2B1e120FeD3ad3D42EA2165E9b73f99C1e5 # crvUSD
+          - 0x17FC002b466eEc40DaE837Fc4bE5c67993ddBd6F # Frax
+          - 0x680447595e8b7b3Aa1B43beB9f6098C79ac2Ab3f # USDD
+          - 0x354A6dA3fcde098F8389cad84b0182725c6C91dE # Compound
+          - 0x9623063377AD1B27544C965cCd7342f7EA7e88C7 # The Graph
+          - 0x7787bfD77E1caac0A6AcADA87f4CF97031569824 # WEWE
+          - 0xf0cb2dc0db5e6c66b9a70ac27b06b878da017028 # OHM
+          - 0x53312F85Bba24C8cb99CFFc13BF82420157230d3 # Moca
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+
+    bsc:
+      <<: *default-chain
+      chain_id: BSC
+      # EVM rpc auth (default none): bearer wins, else basic auth if both are set
+      username: ""
+      password: ""
+      # enabled by operators only once the network runs 1.136.0 and the BSC router
+      # is set (MimirUpgradeContractBSC); bifrost also waits for the activation itself
+      disabled: true
+      solvency_blocks: 400 # ~3 minutes at 0.45s
+      reconstruct_liabilities_concurrency: 8
+      max_pending_nonces: 3
+      # BEP-126 fast finality: an inbound is final once the "finalized" tag reaches
+      # its block; a node without the tag falls back to 3 confirmations
+      finality: finalized
+      confirmations: 3
+      expected_chain_id: 56
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 600 # ~4.5 minutes at 0.45s
+        concurrency: 1
+        chain_id: BSC
+        chain_api: ""
+        gas_cache_blocks: 200 # ~90 seconds
+        gas_price_resolution: 5 # 5 centigwei (0.05 gwei)
+        observation_flexibility_blocks: 540 # ~4 minutes
+        max_gas_limit: 100000
+        max_contract_tx_logs: 200
+        whitelist_tokens: # stable coins only
+          - 0x55d398326f99059fF775485246999027B3197955 # Binance-Peg USDT (18 decimals)
+          - 0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d # Binance-Peg USDC (18 decimals)
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+
+    dash:
+      <<: *default-chain
+      chain_id: DASH
+      instant_send:
+        <<: *default-instant-send
+        enabled: true
+        usd_threshold: 5000
+        min_fee_rate_sat_per_vbyte: 8
+        max_mempool_age: 2m
+
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 288 # 12h
+        chain_id: DASH
+        chain_api: ""
+      mempool_tx_id_cache_size: 1_000_000
+      scanner_leveldb: *default-leveldb
+    kuji:
+      <<: *default-chain
+      chain_id: KUJI
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 0 # instant finality
+        chain_id: KUJI
+        chain_api: ""
+        observation_flexibility_blocks: 80
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+
+    thor:
+      <<: *default-chain
+      chain_id: THOR
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 0 # instant finality
+        chain_id: THOR
+        chain_api: ""
+        observation_flexibility_blocks: 40
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+    bch:
+      <<: *default-chain
+      chain_id: BCH
+      # enabled by operators once the network runs 1.136.0 (docs/chains/bitcoincash.md)
+      disabled: true
+      # BCH hashrate is small and rentable: inbounds wait at least 6 blocks
+      min_confirmations: 6
+      # 2 as THORNode's BCH min_sats_per_vbyte: MAYAChain's MaxGas at a posted
+      # rate of 1 is below the relay minimum of a ten-input outbound
+      min_sats_per_byte: 2
+      max_sats_per_byte: 50
+      solvency_blocks: 2
+      block_scanner:
+        <<: *default-block-scanner
+        chain_id: BCH
+        max_reorg_rescan_blocks: 72 # 12h
+        # verbose getblock of a large (ABLA) block is slow
+        http_request_timeout: 120s
+        http_request_read_timeout: 120s
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+    zec:
+      <<: *default-chain
+      chain_id: ZEC
+      block_scanner:
+        <<: *default-block-scanner
+        chain_id: ZEC
+      mempool_tx_id_cache_size: 1_000_000
+      scanner_leveldb: *default-leveldb
+    xrd:
+      <<: *default-chain
+      chain_id: XRD
+      disabled: false
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 0 # instant finality
+        chain_id: XRD
+        chain_api: ""
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+    ada:
+      <<: *default-chain
+      chain_id: ADA
+      block_scanner:
+        <<: *default-block-scanner
+        chain_id: ADA
+        chain_api: ""
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+    tron:
+      <<: *default-chain
+      chain_id: TRON
+      # enable only once MAYAChain runs 1.136.0 (docs/newchain.md, chain activation)
+      disabled: true
+      # java-tron full-node HTTP API (/wallet), e.g. http://tron:8090
+      rpc_host: ""
+      solvency_blocks: 10
+      block_scanner:
+        <<: *default-block-scanner
+        max_reorg_rescan_blocks: 0 # solidified (irreversible) blocks only
+        chain_id: TRON
+        # java-tron solidity HTTP API (/walletsolidity), e.g. http://tron:8091
+        chain_api: ""
+        # optional second, independent solidity HTTP API (another node or a
+        # provider), asked only when a vault transfer result stays unsettled on
+        # chain_api (docs/chains/tron.md); empty disables it
+        secondary_chain_api: ""
+        rpc_host: ""
+        observation_flexibility_blocks: 40
+        gas_price_resolution: 100_000 # network fee rounded up to 0.1 TRX
+        # TRC20 tokens to observe and pay out; only tokens of the TRON token list
+        # (common/tokenlist) are accepted, so configuration can only narrow it
+        whitelist_tokens:
+          - TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t # USDT
+        # funded account holding every whitelisted token, identical on all nodes
+        # (energy estimation for the network fee); required with TRC20 tokens
+        reference_address: ""
+        # cap of the TRC20 fee_limit in sun (200 TRX)
+        max_gas_limit: 200_000_000
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+    sol:
+      <<: *default-chain
+      # Activated at network version 1.136.0; operators enable it once the
+      # network runs 1.136.0 (BIFROST_CHAINS_SOL_DISABLED / SOL_DISABLED).
+      disabled: true
+      chain_id: SOL
+      solvency_blocks: 500 # slots
+      block_scanner:
+        <<: *default-block-scanner
+        chain_id: SOL
+        block_height_discover_back_off: 0.2s
+        observation_flexibility_blocks: 600 # slots, ~4 minutes
+        gas_cache_blocks: 100
+        gas_price_resolution: 100 # lamports per signature
+        max_gas_limit: 1 # signatures per outbound
+        solana:
+          scan_interval: 15s
+          fee_update_interval: 50
+          fee_sample_slots: 10
+          max_signature_pages: 50
+          max_tx_fetch_per_scan: 2000
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+
+########################################################################################
+# Maya
+########################################################################################
+
+maya:
+  vault_pubkeys_cutoff_blocks: 1_000_000
+
+  log_filter:
+    modules:
+      - api-server
+      - consensus
+      - evidence
+      - mempool
+      - p2p
+      - pex
+      - rpc
+      - rpc-server
+      - txindex
+      - x/bank
+    messages:
+      - executed block
+      - commit synced
+
+  auto_state_sync:
+    enabled: false
+    block_buffer: 150_000
+    peers: ""
+  api:
+    limit_count: 60
+    limit_duration: 1m
+  cosmos:
+    pruning: nothing
+    halt_height: 0
+    min_retain_blocks: 0
+    telemetry:
+      enabled: false
+      prometheus_retention_time: 600
+    api:
+      enable: true
+      enabled_unsafe_cors: true
+      address: tcp://0.0.0.0:1317
+    grpc:
+      enable: false
+      address: 0.0.0.0:9090
+    state_sync:
+      snapshot_interval: 0
+      snapshot_keep_recent: 2
+  tendermint:
+    log:
+      level: info
+      format: plain
+    rpc:
+      listen_address: "" # set dynamically
+      cors_allowed_origin: "*"
+      experimental_subscription_buffer_size: 200
+      experimental_websocket_write_buffer_size: 200
+    p2p:
+      listen_address: "" # set dynamically
+      seeds: "" # set dynamically
+      external_address: ""
+      persistent_peers: ""
+      addr_book_strict: false
+      max_num_inbound_peers: 40
+      max_num_outbound_peers: 10
+      allow_duplicate_ip: true
+    consensus:
+      timeout_commit: 5s
+      # these are temporarily set to recover from consensus failure
+      timeout_propose_delta: 500ms
+      timeout_prevote_delta: 500ms
+      timeout_precommit_delta: 500ms
+    state_sync:
+      enable: false
+      rpc_servers: ""
+      trust_height: 0
+      trust_hash: ""
+      trust_period: "360h0m0s"
+    instrumentation:
+      prometheus: true

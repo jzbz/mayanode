@@ -1,0 +1,405 @@
+{{ template "5-validators-btc-eth-pool-state.yaml" }}
+---
+########################################################################################
+# Add deer as a Standby node for unbond testing
+########################################################################################
+type: state
+genesis:
+  app_state:
+    auth:
+      accounts:
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_deer }}
+          pub_key: null
+          account_number: "12"
+          sequence: "0"
+    bank:
+      balances:
+        - address: {{ addr_maya_deer }}
+          coins:
+            - denom: cacao
+              amount: "100000000000"
+    mayachain:
+      # Stubs for existing nodes so deepMerge (keyed on "address") appends deer
+      # rather than merging it into the first node. Only node_address is needed;
+      # all other fields are preserved from the template.
+      node_accounts:
+        - node_address: {{ addr_maya_cat }}
+        - node_address: {{ addr_maya_fox }}
+        - node_address: {{ addr_maya_pig }}
+        - node_address: {{ addr_maya_frog }}
+        - node_address: {{ addr_maya_goat }}
+        - active_block_height: "0"
+          ip_address: 1.1.1.2
+          node_address: {{ addr_maya_deer }}
+          bond_address: {{ addr_maya_deer }}
+          pub_key_set:
+            secp256k1: {{ pubkey_deer }}
+          signer_membership: []
+          status: Standby
+          validator_cons_pub_key: {{ cons_pubkey_deer }}
+          version: {{ version }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Test 1: CACAO Pool disabled - deposit should be refunded
+########################################################################################
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount == "${INITIAL_FOX_CACAO=2500000000000}" # 25,000 CACAO
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${DEPOSIT_FOX_CACAO=1000000000000}" # 10,000 CACAO
+    asset: "MAYA.CACAO"
+memo: "pool+"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="refund")]|length == 1'
+  - .txs[].result.events[]|select(.type=="refund").code == "1"
+  - .txs[].result.events[]|select(.type=="refund").reason|contains("CACAOPool disabled")
+---
+########################################################################################
+# Enable CACAO Pool
+########################################################################################
+type: tx-mimir
+key: CACAOPoolEnabled
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Test 2: Fox deposits CACAO to pool (with CACAOPool enabled)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${DEPOSIT_FOX_CACAO}"
+    asset: "MAYA.CACAO"
+memo: "pool+"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .cacao_address == "{{ addr_maya_fox }}"
+  - .deposit_amount == "${DEPOSIT_FOX_CACAO}"
+  - .units == "${DEPOSIT_FOX_CACAO}" # 1:1 units for first deposit
+  - .bonded_nodes|length == 0
+---
+########################################################################################
+# Test 3a: Cat adds fox as bond provider (required before fox can bond to cat's node)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "BOND:::{{ addr_maya_cat }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Test 3b: Fox bonds CACAO pool units to cat (Active node)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "BOND:MAYA.CACAO:${BOND_UNITS=300000000000}:{{ addr_maya_cat }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .bonded_nodes|length == 1
+  - .bonded_nodes[0].node_address == "{{ addr_maya_cat }}"
+  - .bonded_nodes[0].units == "${BOND_UNITS}"
+---
+# Verify bond event emitted
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="bond")]|length == 1'
+  - .txs[].result.events[]|select(.type=="bond").amount == "${BOND_UNITS}"
+---
+########################################################################################
+# Test 4a: Pig adds fox as bond provider (required before fox can bond to pig's node)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_pig }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "BOND:::{{ addr_maya_pig }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Test 4b: Fox bonds CACAO pool units to pig (second Active node)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "BOND:MAYA.CACAO:${BOND_UNITS_2=300000000000}:{{ addr_maya_pig }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .bonded_nodes|length == 2
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_pig }}")]|length == 1'
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_cat }}")]|length == 1'
+---
+########################################################################################
+# Test 5: Verify CACAOPoolBondWeight is applied (default 5000 = 50%)
+# Fox bonded 300B units from a 1000B-unit pool holding 1000B CACAO.
+# Raw CACAO value = (300B/1000B)*1000B = 300B. At 50% weight → effective bond = 150B.
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_cat }}
+asserts:
+  - .bond_providers.providers|length >= 2
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_fox }}")])[0].bond == "${EFFECTIVE_BOND_CAT=150000000000}"'
+  # The CACAO pool bond contributes to provider.bond, so it must also be
+  # surfaced in the per-pool breakdown under MAYA.CACAO with the bonded units.
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_fox }}")])[0].pools["MAYA.CACAO"] == "${BOND_UNITS}"'
+---
+########################################################################################
+# Test 5b: Same check on pig's node — fox bonded BOND_UNITS_2 there.
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_pig }}
+asserts:
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_fox }}")])[0].pools["MAYA.CACAO"] == "${BOND_UNITS_2}"'
+---
+########################################################################################
+# Test 6: Fox attempts to unbond CACAO pool units from cat's Active node (rejected)
+# Unbonding is not allowed while the node is Active or Ready, even for CACAO pool.
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "UNBOND:MAYA.CACAO:${UNBOND_UNITS=100000000000}:{{ addr_maya_cat }}"
+---
+type: create-blocks
+count: 1
+---
+# Verify the unbond was rejected with a refund
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="refund")]|length == 1'
+  - .txs[].result.events[]|select(.type=="refund").reason|contains("cannot unbond while node is in active or ready status")
+---
+# Verify cacao_provider state is unchanged
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .bonded_nodes|length == 2
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_cat }}")]|.[0].units == "${BOND_UNITS}"'
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_pig }}")]|.[0].units == "${BOND_UNITS_2}"'
+---
+########################################################################################
+# Test 7: Fox attempts to fully unbond from pig's Active node (also rejected)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "UNBOND:MAYA.CACAO:${BOND_UNITS_2}:{{ addr_maya_pig }}"
+---
+type: create-blocks
+count: 1
+---
+# Verify the unbond was rejected
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="refund")]|length == 1'
+  - .txs[].result.events[]|select(.type=="refund").reason|contains("cannot unbond while node is in active or ready status")
+---
+# Verify cacao_provider state is still unchanged
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .bonded_nodes|length == 2
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_cat }}")]|.[0].units == "${BOND_UNITS}"'
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_pig }}")]|.[0].units == "${BOND_UNITS_2}"'
+---
+########################################################################################
+# Test 7c: Fox attempts to withdraw more units than are unbonded (rejected)
+# Fox has 1000B total units, 600B bonded (300B to cat + 300B to pig), 400B free = 4000 bps.
+# Requesting 5000 bps (500B) > 400B remaining → bonded-unit guard rejects it.
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:5000"
+---
+type: create-blocks
+count: 1
+---
+# Verify cacao_provider state is unchanged (withdrawal rejected by bonded-unit guard)
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .units == "${DEPOSIT_FOX_CACAO}"
+  - .bonded_nodes|length == 2
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_cat }}")]|.[0].units == "${BOND_UNITS}"'
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_pig }}")]|.[0].units == "${BOND_UNITS_2}"'
+---
+########################################################################################
+# Test 8: Set BondLockupPeriod to 0 for Standby unbond testing
+########################################################################################
+type: tx-mimir
+key: BondLockupPeriod
+value: 0
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Test 9a: Deer (Standby node) adds fox as bond provider
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_deer }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "BOND:::{{ addr_maya_deer }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Test 9b: Fox bonds CACAO pool units to deer (Standby node)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "BOND:MAYA.CACAO:${BOND_DEER_UNITS=200000000000}:{{ addr_maya_deer }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .bonded_nodes|length == 3
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_deer }}")]|.[0].units == "${BOND_DEER_UNITS}"'
+---
+# Deer's node endpoint should now show MAYA.CACAO under fox's bond_provider entry.
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_deer }}
+asserts:
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_fox }}")])[0].pools["MAYA.CACAO"] == "${BOND_DEER_UNITS}"'
+  # Deer's own provider entry must NOT inherit fox's CACAO bond — pools map
+  # is per-bond-provider, not per-node.
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_deer }}")])[0].pools|has("MAYA.CACAO")|not'
+---
+########################################################################################
+# Test 10: Fox unbonds some CACAO pool units from deer (Standby - should succeed)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "UNBOND:MAYA.CACAO:${UNBOND_DEER_UNITS=100000000000}:{{ addr_maya_deer }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .bonded_nodes|length == 3
+  # Deer's bonded units should be reduced
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_deer }}")]|.[0].units == "${REMAINING_DEER_UNITS=100000000000}"'
+  # Cat and pig bonds unchanged
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_cat }}")]|.[0].units == "${BOND_UNITS}"'
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_pig }}")]|.[0].units == "${BOND_UNITS_2}"'
+---
+# Deer's node endpoint should reflect the reduced CACAO bond after partial unbond.
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_deer }}
+asserts:
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_fox }}")])[0].pools["MAYA.CACAO"] == "${REMAINING_DEER_UNITS}"'
+---
+# Verify unbond event emitted
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="bond")]|length == 1'
+  - .txs[].result.events[]|select(.type=="bond").amount == "${UNBOND_DEER_UNITS}"
+---
+########################################################################################
+# Test 11: Fox fully unbonds from deer (Standby - should succeed)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1"
+    asset: "MAYA.CACAO"
+memo: "UNBOND:MAYA.CACAO:${REMAINING_DEER_UNITS}:{{ addr_maya_deer }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  # Deer should be removed from bonded_nodes since fully unbonded
+  - .bonded_nodes|length == 2
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_cat }}")]|.[0].units == "${BOND_UNITS}"'
+  - '[.bonded_nodes[]|select(.node_address=="{{ addr_maya_pig }}")]|.[0].units == "${BOND_UNITS_2}"'
+---
+# After full unbond, deer's node endpoint must NOT carry a stale MAYA.CACAO entry
+# in fox's bond_provider pools map (the querier guards against zero units).
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_deer }}
+asserts:
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_fox }}")])[0].pools|has("MAYA.CACAO")|not'
+---
+# Cat and pig still show the CACAO entry — only deer's was removed.
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_cat }}
+asserts:
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_fox }}")])[0].pools["MAYA.CACAO"] == "${BOND_UNITS}"'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_pig }}
+asserts:
+  - '([.bond_providers.providers[]|select(.bond_address=="{{ addr_maya_fox }}")])[0].pools["MAYA.CACAO"] == "${BOND_UNITS_2}"'

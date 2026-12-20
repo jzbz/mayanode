@@ -1,0 +1,222 @@
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  initial_height: "0"
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_maya_fund }}
+          coins:
+            - amount: "${BAL_MAYA_FUND=21000000000000000}"
+              denom: cacao
+        # Fox has only CACAO, no MAYA tokens - should NOT receive distribution
+        - address: {{ addr_maya_fox }}
+          coins:
+            - amount: "${INIT_FOX_CACAO=1}"
+              denom: cacao
+        # MAYA token holders who should receive distribution
+        - address: {{ addr_maya_goat }}
+          coins:
+            - amount: "${BAL_GOAT_MAYA=2100000000000000}"
+              denom: maya
+        - address: {{ addr_maya_frog }}
+          coins:
+            - amount: "${BAL_FROG_MAYA=6300000000000000}"
+              denom: maya
+        - address: {{ addr_maya_wolf }}
+          coins:
+            - amount: "${BAL_WOLF_MAYA=2100000000000000}"
+              denom: maya
+        - address: {{ addr_maya_pig }}
+          coins:
+            - amount: "${BAL_PIG_MAYA=10500000000000000}"
+              denom: maya
+    auth:
+      accounts:
+        - "@type": /cosmos.auth.v1beta1.ModuleAccount
+          base_account:
+            account_number: "0"
+            address: {{ addr_module_maya_fund }}
+            pub_key: ~
+            sequence: "0"
+          name: maya_fund
+          permissions: []
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_goat }}
+          pub_key: null
+          account_number: "1"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_frog }}
+          pub_key: null
+          account_number: "2"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_wolf }}
+          pub_key: null
+          account_number: "3"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_pig }}
+          pub_key: null
+          account_number: "4"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_fox }}
+          pub_key: null
+          account_number: "5"
+          sequence: "0"
+    supply:
+      supply:
+        - denom: maya
+          amount: "${TOTAL_MAYA_SUPPLY=21000000000000000}"
+---
+type: create-blocks
+count: 2
+---
+########################################################################################
+# Set MinRuneForMayaFundDist and BlocksPerDay values for testing
+########################################################################################
+type: tx-mimir
+key: MinRuneForMayaFundDist
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 2
+---
+type: tx-mimir
+key: BlocksPerDay
+value: 10
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Initial State Checks - Before Distribution
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_fund }}
+asserts:
+  - .balances|length == 1
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == ${BAL_MAYA_FUND}
+---
+# Goat has MAYA tokens but no CACAO yet
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_goat }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "maya"
+  - .balances[0].amount|tonumber == ${BAL_GOAT_MAYA}
+---
+# Frog has MAYA tokens but no CACAO yet
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_frog }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "maya"
+  - .balances[0].amount|tonumber == ${BAL_FROG_MAYA}
+---
+# Wolf has MAYA tokens but no CACAO yet
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_wolf }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "maya"
+  - .balances[0].amount|tonumber == ${BAL_WOLF_MAYA}
+---
+# Pig has MAYA tokens but no CACAO yet
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_pig }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "maya"
+  - .balances[0].amount|tonumber == ${BAL_PIG_MAYA}
+---
+# Fox has only CACAO, no MAYA tokens
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances|length == 1
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == ${INIT_FOX_CACAO}
+---
+###############################################################################################################
+# Distribute MayaFund CACAO to MAYA token holders:                                                            #
+# CACAO has 10 decimals (10^10), MAYA has 4 decimals (10^4)                                                   #
+#   - Total MAYA: 210,000,000.0000 MAYA (100%)                                                                #
+#   - Total MayaFund CACAO: 21,000,000.0000000000 CACAO (10 decimals)                                         #
+#                                                                                                             #
+# Distribution to holders (proportional to their MAYA holdings):                                              #
+#   - Goat:        21,000,000.0000 MAYA  (10.0%) / Goat receives: 10.0% of distributable CACAO                #
+#   - Frog:        63,000,000.0000 MAYA  (30.0%) / Frog receives: 30.0% of distributable CACAO                #
+#   - Wolf:        21,000,000.0000 MAYA  (10.0%) / Wolf receives: 10.0% of distributable CACAO                #
+#   - Pig:        105,000,000.0000 MAYA  (50.0%) / Pig receives: 50.0% of distributable CACAO                 #
+#   - Fox:                  0.0000 MAYA   (0.0%) / Fox receives: Nothing - no MAYA tokens held                #
+#                                                                                                             #
+# Distribution happens in multiples of MinCacaoForMayaFundDist (1 base unit for testing)                      #
+###############################################################################################################
+type: create-blocks
+count: 5
+---
+########################################################################################
+# Post-Distribution Checks - Verify CACAO distributed proportionally to MAYA holders
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_fund }}
+asserts:
+  # Should have 0 CACAO left after distribution
+  - .balances|length == 0
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_goat }}
+asserts:
+  - .balances|length == 2
+  # Goat should still have their MAYA tokens (4 decimals)
+  - .balances[]|select(.denom == "maya")|.amount|tonumber == ${BAL_GOAT_MAYA}
+  # Goat should receive CACAO equal to their MAYA balance (1:1 ratio)
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == ${BAL_GOAT_MAYA}
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_frog }}
+asserts:
+  - .balances|length == 2
+  # Frog should still have their MAYA tokens (4 decimals)
+  - .balances[]|select(.denom == "maya")|.amount|tonumber == ${BAL_FROG_MAYA}
+  # Frog should receive CACAO equal to their MAYA balance (1:1 ratio)
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == ${BAL_FROG_MAYA}
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_wolf }}
+asserts:
+  - .balances|length == 2
+  # Wolf should still have their MAYA tokens (4 decimals)
+  - .balances[]|select(.denom == "maya")|.amount|tonumber == ${BAL_WOLF_MAYA}
+  # Wolf should receive CACAO equal to their MAYA balance (1:1 ratio)
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == ${BAL_WOLF_MAYA}
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_pig }}
+asserts:
+  - .balances|length == 2
+  # Pig should still have their MAYA tokens (4 decimals)
+  - .balances[]|select(.denom == "maya")|.amount|tonumber == ${BAL_PIG_MAYA}
+  # Pig should receive CACAO equal to their MAYA balance (1:1 ratio)
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == ${BAL_PIG_MAYA}
+---
+# Fox should NOT receive distribution as they don't hold MAYA tokens
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "cacao"
+---
+########################################################################################
+# Verify DistributeMayaFund events were emitted for each successful distribution
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  # Should have 4 distribute_maya_fund events (goat, frog, wolf, pig) in end_block_events
+  - .end_block_events|map(select(.type == "distribute_maya_fund"))|length == 4

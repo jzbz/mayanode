@@ -1,0 +1,253 @@
+{{ template "default-state.yaml" }}
+---
+# Add fish and frog addresses to accounts
+type: state
+genesis:
+  app_state:
+    auth:
+      accounts:
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_fish }}
+          pub_key: null
+          account_number: "9"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_frog }}
+          pub_key: null
+          account_number: "10"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_wolf }}
+          pub_key: null
+          account_number: "11"
+          sequence: "0"
+    bank:
+      balances:
+        - address: {{ addr_maya_fish }}
+          coins:
+            - denom: cacao
+              amount: "1000000000000000"
+        - address: {{ addr_maya_frog }}
+          coins:
+            - denom: cacao
+              amount: "100000000000"
+        - address: {{ addr_maya_wolf }}
+          coins:
+            - denom: cacao
+              amount: "100000000000"
+    mayachain:
+      store_version: "{{ store_version }}"
+      pools:
+        - asset: BTC.BTC
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "1100000000000"
+          balance_asset: "10000000000"
+          LP_units: "1100000000000"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+      liquidity_providers:
+        # Frog: 1000e9 total, 910e9 bonded -> 90e9 free (10e9 for Test 1 rebond, 90e9 for Test 3 full rebond)
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_maya_frog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "1000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "500000000000"
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_maya_fish }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "100000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "100000000000"
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "0"
+          providers:
+            - bond_address: {{ addr_maya_dog }}
+              bonded: true
+              reward: "0"
+            - bond_address: {{ addr_maya_fish }}
+              bonded: true
+              reward: "0"
+            - bond_address: {{ addr_maya_frog }}
+              bonded: false
+              reward: "0"
+---
+type: create-blocks
+count: 1
+---
+type: tx-mimir
+key: HaltRebond
+value: 0
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+###############################################################################
+# Test 0: Rebond from wolf to frog -> fail, wolf is not bonded
+###############################################################################
+type: tx-deposit
+signer: {{ addr_maya_wolf }}
+coins:
+  - amount: "0"
+    asset: "cacao"
+memo: "rebond:{{ addr_maya_dog }}:{{ addr_maya_frog }}:BTC.BTC:10000000000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_wolf }}
+asserts:
+  - .result.value.sequence == "1"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - ([.bond_providers.providers[] | select(.bond_address == "{{ addr_maya_wolf }}")] | length) == 0
+---
+###############################################################################
+# Test 1: Rebond from fish to frog -> success
+###############################################################################
+type: tx-deposit
+signer: {{ addr_maya_fish }}
+coins:
+  - amount: "0"
+    asset: "cacao"
+memo: "rebond:{{ addr_maya_dog }}:{{ addr_maya_frog }}:BTC.BTC:10000000000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_fish }}
+asserts:
+  - .result.value.sequence == "1"
+---
+# After rebond 10e9 units from fish to frog: fish 90e9, frog 1010e9 units in BTC.BTC.
+# .bond = cacao value from GetLPLiquidityBond (GetSafeShare cacao + AssetValueInRune(asset share)).
+# Fish bond = 90e9 + 89999999980 = 179999999980. Frog bond = 1010e9 + 1009999999910 = 2019999999910
+# (or 2020000000020 depending on GetUncappedShare rounding).
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .bond_providers.providers[] |
+    select(.bond_address == "{{ addr_maya_fish }}") |
+    .pools["BTC.BTC"] == "90000000000"
+  - .bond_providers.providers[] |
+    select(.bond_address == "{{ addr_maya_frog }}") |
+    .pools["BTC.BTC"] == "510000000000"
+  - .bond_providers.providers[] |
+    select(.bond == "179999999980" and .bond_address == "{{ addr_maya_fish }}")
+  - .bond_providers.providers[] |
+    select((.bond == "1019999999960") and .bond_address == "{{ addr_maya_frog }}")
+---
+# ###############################################################################
+# Test 2: Rebond from dog to frog -> fail, disabled by mimir
+###############################################################################
+type: tx-mimir
+key: HaltRebond
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTREBOND == 1
+---
+type: tx-deposit
+signer: {{ addr_maya_fish }}
+coins:
+  - amount: "0"
+    asset: "cacao"
+memo: "rebond:{{ addr_maya_dog }}:{{ addr_maya_frog }}:BTC.BTC:10000000000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_fish }}
+asserts:
+  - .result.value.sequence == "2"
+---
+# should be the same as before
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .bond_providers.providers[] |
+    select(.bond_address == "{{ addr_maya_fish }}") |
+    .pools["BTC.BTC"] == "90000000000"
+  - .bond_providers.providers[] |
+    select(.bond_address == "{{ addr_maya_frog }}") |
+    .pools["BTC.BTC"] == "510000000000"
+  - .bond_providers.providers[] |
+    select(.bond == "179999999980" and .bond_address == "{{ addr_maya_fish }}")
+  - .bond_providers.providers[] |
+    select((.bond == "1019999999960") and .bond_address == "{{ addr_maya_frog }}")
+---
+# ###############################################################################
+# # Test 3: Rebond all from fish to frog -> success, fish account removed
+# ###############################################################################
+type: tx-mimir
+key: HaltRebond
+value: 0
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTREBOND == 0
+---
+type: tx-deposit
+signer: {{ addr_maya_fish }}
+coins:
+  - amount: "0"
+    asset: "cacao"
+memo: "rebond:{{ addr_maya_dog }}:{{ addr_maya_frog }}:BTC.BTC:90000000000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_fish }}
+asserts:
+  - .result.value.sequence == "3"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - ([.bond_providers.providers[] | select(.bond_address == "{{ addr_maya_fish }}")] | length) == 0
+  - .bond_providers.providers[] |
+    select(.bond == "1200000000050" and .bond_address == "{{ addr_maya_frog }}")

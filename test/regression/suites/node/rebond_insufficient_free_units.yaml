@@ -1,0 +1,126 @@
+# Regression: rebond must fail when new bond provider has insufficient free LP units.
+# Frog has 1000e9 units all bonded (0 free). Rebond 10e9 from fish to frog -> rejected.
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    auth:
+      accounts:
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_fish }}
+          pub_key: null
+          account_number: "9"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_frog }}
+          pub_key: null
+          account_number: "10"
+          sequence: "0"
+    bank:
+      balances:
+        - address: {{ addr_maya_fish }}
+          coins:
+            - denom: cacao
+              amount: "1000000000000000"
+        - address: {{ addr_maya_frog }}
+          coins:
+            - denom: cacao
+              amount: "100000000000"
+    mayachain:
+      store_version: "{{ store_version }}"
+      pools:
+        - asset: BTC.BTC
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "1100000000000"
+          balance_asset: "10000000000"
+          LP_units: "1100000000000"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+      liquidity_providers:
+        # Frog: 1000e9 units, all bonded -> 0 free units
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_maya_frog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "1000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "1000000000000"
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_maya_fish }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "100000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "100000000000"
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "0"
+          providers:
+            - bond_address: {{ addr_maya_dog }}
+              bonded: true
+              reward: "0"
+            - bond_address: {{ addr_maya_fish }}
+              bonded: true
+              reward: "0"
+            - bond_address: {{ addr_maya_frog }}
+              bonded: false
+              reward: "0"
+---
+type: create-blocks
+count: 1
+---
+type: tx-mimir
+key: HaltRebond
+value: 0
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+###############################################################################
+# Rebond 10e9 from fish to frog; frog has 0 free units -> must fail
+###############################################################################
+type: tx-deposit
+signer: {{ addr_maya_fish }}
+coins:
+  - amount: "0"
+    asset: "cacao"
+memo: "rebond:{{ addr_maya_dog }}:{{ addr_maya_frog }}:BTC.BTC:10000000000"
+---
+type: create-blocks
+count: 1
+---
+# Tx is rejected; bond provider state unchanged: fish 100e9, frog 1000e9
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .bond_providers.providers[] |
+    select(.bond_address == "{{ addr_maya_fish }}") |
+    .pools["BTC.BTC"] == "100000000000"
+  - .bond_providers.providers[] |
+    select(.bond_address == "{{ addr_maya_frog }}") |
+    .pools["BTC.BTC"] == "1000000000000"

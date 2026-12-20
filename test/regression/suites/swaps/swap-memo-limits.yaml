@@ -1,0 +1,234 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-zec-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# BTC outbound memo too long -> refund
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: ETH
+      from_address: {{ addr_eth_fox }}
+      to_address: {{ addr_eth_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "ETH.ETH"
+          decimals: 8
+      gas:
+        - amount: "100000"
+          asset: "ETH.ETH"
+      memo: "=:BTC.BTC:{{ addr_btc_fox }}|12345678901234567890"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type == "refund" and (.reason|contains("outbound memo length")))]|length == 1'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 1 }}")]|length == 1'
+---
+########################################################################################
+# BTC outbound memo within limit -> succeeds
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: ETH
+      from_address: {{ addr_eth_fox }}
+      to_address: {{ addr_eth_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "ETH.ETH"
+          decimals: 8
+      gas:
+        - amount: "100000"
+          asset: "ETH.ETH"
+      memo: "=:BTC.BTC:{{ addr_btc_fox }}|ok"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type == "refund" and (.reason|contains("outbound memo length")))]|length == 0'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 2 }}")]|length == 1'
+---
+########################################################################################
+# ETH outbound memo too long -> refund
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 3 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: >
+        =:ETH.ETH:{{ addr_eth_fox }}|1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+    block_height: 3
+    finalise_height: 3
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type == "refund" and (.reason|contains("outbound memo length")))]|length == 1'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 3 }}")]|length == 1'
+---
+########################################################################################
+# ETH outbound memo within limit -> succeeds
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 4 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:ETH.ETH:{{ addr_eth_fox }}|safe"
+    block_height: 4
+    finalise_height: 4
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type == "refund" and (.reason|contains("outbound memo length")))]|length == 0'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 4 }}")]|length == 1'
+---
+########################################################################################
+# ZEC transparent outbound memo too long -> refund
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 5 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:ZEC.ZEC:{{ addr_zec_fox }}|12345678901234567890"
+    block_height: 5
+    finalise_height: 5
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type == "refund" and (.reason|contains("outbound memo length")))]|length == 1'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 5 }}")]|length == 1'
+---
+########################################################################################
+# ZEC shielded/unified outbound memo within limit -> succeeds
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 6 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: >
+        =:ZEC.ZEC:uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04|1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+        1234567890123456789012345678901234567890123456789012345
+    block_height: 6
+    finalise_height: 6
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type == "refund" and (.reason|contains("outbound memo length")))]|length == 0'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 6 }}")]|length == 1'

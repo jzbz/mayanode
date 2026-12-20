@@ -1,0 +1,142 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+---
+type: tx-mimir
+key: TradeAccountsEnabled
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# seed BTC trade units
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "200000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "trade+:{{ addr_maya_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/trade/account/{{ addr_maya_fox }}
+asserts:
+  - .|length == 1
+  - .[0].asset == "BTC~BTC"
+  - .[0].units == "200000000"
+  - .[0].owner == "{{ addr_maya_fox }}"
+---
+########################################################################################
+# Case A: first streaming swap attempt fails immediately, full refund
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${CASE_A_STREAM_IN=5000000}"
+    asset: "BTC~BTC"
+memo: "=:ETH~ETH:{{ addr_maya_fox }}:${CASE_A_TRADE_TARGET=1000000000000}/1/2"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .txs|length == 1
+  - '[.end_block_events[]|select(.type == "refund")]|length == 1'
+  - .end_block_events[]|select(.type == "refund")|.coin == "${CASE_A_STREAM_IN} BTC~BTC"
+  - .end_block_events[]|select(.type == "refund")|.reason | contains("less than price limit")
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/{{ native_txid -1 }}
+asserts:
+  - .tx.tx.coins[0].asset == "BTC~BTC"
+  - .tx.tx.coins[0].amount == "${CASE_A_STREAM_IN}"
+  - .refunded_amount == "${CASE_A_STREAM_IN}"
+  - .refund_height|tonumber > 0
+  - .refund_reason | contains("less than price limit")
+---
+########################################################################################
+# Case B: stream swap completes with remainder after price-limit failure
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${CASE_B_STREAM_IN=100000000}"
+    asset: "BTC~BTC"
+memo: "=:ETH~ETH:{{ addr_maya_fox }}:${CASE_B_TRADE_TARGET=280000000}/1/2"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/swaps/streaming
+asserts:
+  - .|length == 1
+  - .[0].tx_id == "{{ native_txid -1 }}"
+  - .[0].deposit == "${CASE_B_STREAM_IN}"
+  - .[0].count == 1
+  - .[0].quantity == 2
+  - .[0].trade_target == "${CASE_B_TRADE_TARGET}"
+---
+# drain ETH pool before the second sub-swap executes
+# executed in the same block the partial refund is triggered
+# (the amount must be affordable: the ante handler now rejects deposits whose
+# amount plus fee exceeds the balance at CheckTx, so an over-balance deposit
+# would never land)
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "2000000000000000"
+    asset: "cacao"
+memo: "=:ETH.ETH:{{ addr_eth_cat }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/swaps/streaming
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.end_block_events[]|select(.type == "refund")]|length == 1'
+  - .end_block_events[]|select(.type == "refund")|.coin == "50000000 BTC~BTC"
+  - .end_block_events[]|select(.type == "refund")|.reason | contains("less than price limit")
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/{{ native_txid -2 }}
+asserts:
+  - .tx.tx.coins[0].asset == "BTC~BTC"
+  - .tx.tx.coins[0].amount == "${CASE_B_STREAM_IN}"
+  - .refund_height|tonumber > 0
+  - .refund_reason | contains("less than price limit")
+  - .refunded_amount == "50000000"

@@ -1,0 +1,109 @@
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "123"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - KUJI
+            - ETH
+            - DASH
+          coins:
+            - amount: "${INITIAL_BALANCE=100000000000}"
+              asset: KUJI.KUJI
+              decimals: "6"
+            - amount: "${INITIAL_BALANCE}"
+              asset: KUJI.USK
+              decimals: "6"
+            - amount: "${INITIAL_BALANCE}"
+              asset: ETH.ETH
+            - amount: "${INITIAL_BALANCE}"
+              asset: DASH.DASH
+          inbound_tx_count: "1"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          pub_key: tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          status: ActiveVault
+          type: AsgardVault
+        - block_height: "0"
+          chains:
+            - MAYA
+            - KUJI
+            - ETH
+            - DASH
+          coins:
+            - amount: "${INITIAL_BALANCE}"
+              asset: KUJI.KUJI
+              decimals: "6"
+            - amount: "${INITIAL_BALANCE}"
+              asset: KUJI.USK
+              decimals: "6"
+            - amount: "${INITIAL_BALANCE}"
+              asset: ETH.ETH
+            - amount: "${INITIAL_BALANCE}"
+              asset: DASH.DASH
+          inbound_tx_count: "1"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx # also dog
+          pub_key: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8 # fox's pubkey
+          status: RetiringVault
+          type: AsgardVault
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.123.0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins|length == 4
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins|length == 4
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == ${INITIAL_BALANCE}
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.124.0"
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins|length == 4
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == (${INITIAL_BALANCE}+${MIGRATION_KUJI_BALANCE=34855807})
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == (${INITIAL_BALANCE}+${MIGRATION_USK_BALANCE=550784})
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == (${INITIAL_BALANCE}-543498660)
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == (${INITIAL_BALANCE}-3626406606)
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins|length == 4
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == (${INITIAL_BALANCE}-${MIGRATION_KUJI_BALANCE})
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == (${INITIAL_BALANCE}-${MIGRATION_USK_BALANCE})
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == ${INITIAL_BALANCE} # make sure retiring vault is not affected
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == ${INITIAL_BALANCE} # make sure retiring vault is not affected

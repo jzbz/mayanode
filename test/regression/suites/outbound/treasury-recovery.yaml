@@ -1,0 +1,163 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+# Set SigningTransactionPeriod=3 and MaxOutboundAttempts=2 for faster testing.
+# Both mimir txs land in the same block; explicit sequence numbers are required for
+# back-to-back txs from the same signer (auto-fetch returns the same sequence for
+# both, the second would otherwise be rejected for sequence mismatch).
+type: tx-mimir
+key: SigningTransactionPeriod
+value: 3
+signer: {{ addr_maya_dog }}
+sequence: 0
+---
+type: tx-mimir
+key: MaxOutboundAttempts
+value: 2
+signer: {{ addr_maya_dog }}
+sequence: 1
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .MAXOUTBOUNDATTEMPTS == 2
+  - .SIGNINGTRANSACTIONPERIOD == 3
+---
+########################################################################################
+# Failed swap outbound recovery: a BTC->ETH swap whose ETH outbound can never be signed
+# must, at MaxOutboundAttempts, trigger a reverse swap (ETH->BTC) back to the original
+# sender instead of being dropped. Ported from THORChain !4315 (reverse-swap path).
+########################################################################################
+# User swaps BTC -> ETH
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000" # 0.05 BTC
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# Verify the swap produced an ETH outbound in the queue
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].in_hash == "{{ observe_txid 1 }}"
+  - .[0].chain == "ETH"
+---
+# First failure window (SigningTransactionPeriod + 1 for processing)
+type: create-blocks
+count: 4
+---
+# The outbound should still be present, rescheduled (attempt 1)
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].in_hash == "{{ observe_txid 1 }}"
+---
+# Second failure window: at MaxOutboundAttempts (2) LackSigning runs in EndBlock of
+# height 9 and emits the failed_outbound_recovery event (reverse swap).
+type: create-blocks
+count: 3
+---
+# Verify the FailedOutboundRecovery event was emitted as a reverse swap
+type: check
+endpoint: http://localhost:1317/mayachain/block?height=9
+asserts:
+  - .end_block_events[]? | select(.type == "failed_outbound_recovery") | .recovery_type == "reverse_swap"
+---
+# After recovery, the original failed ETH outbound must no longer be queued (it was
+# marked sent and replaced by the reverse swap, which Maya processes promptly).
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[] | select(.in_hash == "{{ observe_txid 1 }}" and .chain == "ETH")] | length == 0'
+---
+########################################################################################
+# Refund-of-swap recovery (source==target guard):
+# User deposits BTC with an invalid swap memo -> Maya refunds the BTC. The refund
+# outbound never signs -> at MaxOutboundAttempts, sendFailedSwapReverseSwap is
+# called with targetAsset (the original deposit asset, BTC) == toi.Coin.Asset (the
+# refund's coin, BTC). The source==target guard returns an error, so
+# sendFailedOutboundToTreasury falls through to the treasury path
+# (BTC -> CACAO -> common.TreasuryAddress). Without the guard a degenerate BTC->BTC
+# swap would be queued and rejected by the swap handler, leaving funds stranded.
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "3000000" # 0.03 BTC
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:INVALID.ASSET:{{ addr_btc_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# Maya refunds the BTC because INVALID.ASSET has no pool. Confirm a REFUND outbound
+# for txid2 is in the queue.
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[] | select(.in_hash == "{{ observe_txid 2 }}" and (.memo | startswith("REFUND:")))] | length >= 1'
+---
+# First failure window — refund rescheduled (attempt 1).
+type: create-blocks
+count: 4
+---
+# Second failure window — at MaxOutboundAttempts the source==target guard fires.
+type: create-blocks
+count: 3
+---
+# The refund created at h11; with signingTransPeriod=3, MaxOutboundAttempts=2,
+# recovery fires in EndBlock of h17 (11 + 3*2). The recovery_type must be "treasury"
+# (proving the guard rejected the degenerate BTC->BTC reverse swap), with in_tx_id
+# pointing at the original inbound (observe_txid 2).
+type: check
+endpoint: http://localhost:1317/mayachain/block?height=17
+asserts:
+  - .end_block_events[]? | select(.type == "failed_outbound_recovery" and .recovery_type == "treasury" and .in_tx_id == "{{ observe_txid 2 }}") | . != null
+---
+# Let everything settle and confirm outbounds do not accumulate indefinitely.
+type: create-blocks
+count: 10
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length < 10

@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: zebra-cli <method> [params]
+
+Examples:
+  zebra-cli getinfo
+  zebra-cli getblockhash 100
+  zebra-cli getaddressbalance '{"addresses":["tmP9jLgTnhDdKdWJCm4BT2t6acGnxqP14yU"]}'
+  zebra-cli getrawtransaction <txid> 1
+
+Params:
+  - If params starts with '[', it is used as the JSON-RPC params array.
+  - Otherwise, params are treated as individual arguments and wrapped in a JSON array.
+
+Environment:
+  ZEBRA_RPC_URL       Default: http://127.0.0.1:18232
+  ZCASH_HOST          Fallback if ZEBRA_RPC_URL is unset (adds http:// if missing)
+  ZEBRA_RPC_USER      Optional basic auth username
+  ZEBRA_RPC_PASS      Optional basic auth password
+  SIGNER_NAME/PASSWD  Fallback auth vars used in mocknet scripts
+EOF
+}
+
+if [ "${1-}" = "-h" ] || [ "${1-}" = "--help" ]; then
+  usage
+  exit 0
+fi
+if [ -z "${1-}" ]; then
+  usage
+  exit 1
+fi
+
+METHOD="$1"
+shift
+
+RPC_URL="${ZEBRA_RPC_URL:-${ZCASH_HOST:-http://127.0.0.1:18232}}"
+case "$RPC_URL" in
+http://* | https://*) ;;
+*) RPC_URL="http://${RPC_URL}" ;;
+esac
+
+RPC_USER="${ZEBRA_RPC_USER:-${SIGNER_NAME-}}"
+RPC_PASS="${ZEBRA_RPC_PASS:-${SIGNER_PASSWD-}}"
+
+auth_args=()
+if [ -n "$RPC_USER" ]; then
+  auth_args=(-u "${RPC_USER}:${RPC_PASS}")
+fi
+
+json_escape() {
+  local s="$1"
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n}
+  s=${s//$'\r'/\\r}
+  s=${s//$'\t'/\\t}
+  printf '%s' "$s"
+}
+
+json_value() {
+  local v="$1"
+  case "$v" in
+  \[*\] | \{*\}) printf '%s' "$v" ;;
+  true | false | null) printf '%s' "$v" ;;
+  '')
+    printf '""'
+    ;;
+  *)
+    if [[ $v =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+      printf '%s' "$v"
+    else
+      printf '"%s"' "$(json_escape "$v")"
+    fi
+    ;;
+  esac
+}
+
+params_json="[]"
+if [ "$#" -gt 0 ]; then
+  if [ "$#" -eq 1 ] && [[ $1 == \[*\] ]]; then
+    params_json="$1"
+  else
+    params_json="["
+    for arg in "$@"; do
+      params_json="${params_json}$(json_value "$arg"),"
+    done
+    params_json="${params_json%,}]"
+  fi
+fi
+
+curl -sS "${auth_args[@]}" \
+  -H 'Content-Type: application/json' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"${METHOD}\",\"params\":${params_json}}" \
+  "$RPC_URL"

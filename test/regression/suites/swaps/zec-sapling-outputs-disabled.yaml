@@ -1,0 +1,268 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-zec-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+# Short signing window, so LackSigning reaches the queued outbound below.
+type: tx-mimir
+key: SigningTransactionPeriod
+value: 3
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Switch off: a BTC -> ZEC swap to a Sapling address is queued as before
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:ZEC.ZEC:zregtestsapling18wz9q62v2t872a0dt70xtrfrk06hpa8a8kgej4hs7xsazk86u9er3xlkzkkmc9llx2zvz85l232"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 1 }}" and .chain == "ZEC" and .to_address == "zregtestsapling18wz9q62v2t872a0dt70xtrfrk06hpa8a8kgej4hs7xsazk86u9er3xlkzkkmc9llx2zvz85l232")]|length == 1'
+---
+########################################################################################
+# Switch on (admin): ZEC outbounds pay transparent receivers only (ZIP 219). MAYA
+# stores the ZEC height it has observed as the value.
+########################################################################################
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 3500000
+chain: ZEC
+transaction_size: 50000
+transaction_rate: 1
+---
+type: create-blocks
+count: 1
+---
+type: tx-mimir
+key: ZECSaplingOutputsDisabled
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .ZECSAPLINGOUTPUTSDISABLED == 3500000
+---
+# It is one-way: admin cannot unset it.
+type: tx-mimir
+key: ZECSaplingOutputsDisabled
+value: 0
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .ZECSAPLINGOUTPUTSDISABLED == 3500000
+---
+########################################################################################
+# Sapling destination -> refunded
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:ZEC.ZEC:zregtestsapling18wz9q62v2t872a0dt70xtrfrk06hpa8a8kgej4hs7xsazk86u9er3xlkzkkmc9llx2zvz85l232"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.end_block_events[]|select(.type == "refund" and (.reason|contains("no transparent receiver")))]|length == 1'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 2 }}" and .chain == "BTC" and .to_address == "{{ addr_btc_fox }}")]|length == 1'
+  - '[.[]|select(.in_hash == "{{ observe_txid 2 }}" and .chain == "ZEC")]|length == 0'
+---
+########################################################################################
+# Unified address with only a Sapling receiver -> refunded
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 3 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:ZEC.ZEC:uregtest1yza8lfdp5l0gfek92x8kjztdg2a385re8kvx80apfwy6ymy77xjx2gwf0f8llgpdmhrk4tvkzw6du9mmz6lvrufaw0r6f66wys5grjq0"
+    block_height: 3
+    finalise_height: 3
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.end_block_events[]|select(.type == "refund" and (.reason|contains("no transparent receiver")))]|length == 1'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 3 }}" and .chain == "BTC" and .to_address == "{{ addr_btc_fox }}")]|length == 1'
+  - '[.[]|select(.in_hash == "{{ observe_txid 3 }}" and .chain == "ZEC")]|length == 0'
+---
+########################################################################################
+# Unified address with a transparent receiver -> swapped; the outbound keeps the
+# unified address, and a payment to its transparent receiver resolves it
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 4 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:ZEC.ZEC:uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+    block_height: 4
+    finalise_height: 4
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 4 }}" and .chain == "ZEC" and .to_address == "uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04")]|length == 1'
+  - '[.[]|select(.in_hash == "{{ observe_txid 4 }}")][0].coin.amount == "35045657"'
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 5 }}"
+      chain: ZEC
+      from_address: {{ addr_zec_dog }}
+      to_address: tmW8vdHND198SPheYfb3c8PAQSJsSLBNEP4
+      coins:
+        - amount: "35045657"
+          asset: "ZEC.ZEC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "ZEC.ZEC"
+      memo: "OUT:{{ observe_txid 4 }}"
+    block_height: 5
+    finalise_height: 5
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type == "outbound" and .in_tx_id == "{{ observe_txid 4 }}")]|length == 1'
+  - '[.txs[].result.events[]|select(.type == "security")]|length == 0'
+  - '[.end_block_events[]|select(.type == "security")]|length == 0'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 4 }}")]|length == 0'
+---
+########################################################################################
+# The Sapling outbound queued before the switch cannot be paid any more. It is not
+# recovered until the observed ZEC height is 50 blocks past the switch (every attempt
+# signed before the switch has expired by then); until then it is rescheduled.
+########################################################################################
+type: create-blocks
+count: 4
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 1 }}" and .chain == "ZEC")]|length == 1'
+---
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 3500050
+chain: ZEC
+transaction_size: 50000
+transaction_rate: 1
+---
+# LackSigning then recovers it with a reverse swap (ZEC -> BTC) to the original sender.
+type: create-blocks
+count: 4
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.chain == "ZEC")]|length == 0'
+---
+# The reverse swap streams; once it completes the sender is paid in BTC.
+type: create-blocks
+count: 10
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.chain == "BTC" and .to_address == "{{ addr_btc_fox }}" and (.memo|startswith("OUT:")))]|length == 1'
+  - '[.[]|select(.chain == "ZEC")]|length == 0'

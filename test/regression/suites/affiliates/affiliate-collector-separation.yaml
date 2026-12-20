@@ -1,0 +1,117 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-big-pool-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    mayachain:
+      mimirs:
+        - key: PREFERREDASSETOUTBOUNDFEEMULTIPLIER
+          value: "100000"
+      mayanames:
+        - name: few
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: MAYA
+              address: {{ addr_maya_cat }}
+            - chain: BTC
+              address: {{ addr_btc_cat }}
+        - name: tan
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: MAYA
+              address: {{ addr_maya_cat }}
+            - chain: BTC
+              address: {{ addr_btc_pig }}
+      affiliate_collectors:
+        - name: few
+          cacao_amount: "${FEW_BAL=12345000000}"
+        - name: tan
+          cacao_amount: "${TAN_BAL=67890000000}"
+      affiliate_collector_module: "80235000000"
+---
+type: create-blocks
+count: 1
+---
+# Two names owned by the same account keep separate balances and payout aliases.
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .affiliate_collector_cacao == "${FEW_BAL}"
+  - .aliases[1].address == "{{ addr_btc_cat }}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .affiliate_collector_cacao == "${TAN_BAL}"
+  - .aliases[1].address == "{{ addr_btc_pig }}"
+---
+# Transferring FEW settles only its available CACAO to the previous owner.
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "0"
+    asset: "cacao"
+memo: "~:few:MAYA:{{ addr_maya_fox }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .owner == "{{ addr_maya_fox }}"
+  - .affiliate_collector_cacao == "0"
+  - .preferred_asset == "."
+  - .aliases | length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .affiliate_collector_cacao == "${TAN_BAL}"
+  - .aliases[1].address == "{{ addr_btc_pig }}"
+---
+# The entire collector is paid; only the normal deposit transaction fee is charged.
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - .balances[] | select(.denom == "cacao") | (.amount | tonumber) == (2500000000000000 + ${FEW_BAL} - 2000000000)
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false
+---
+# Repeating an owner-preserving update cannot pay the emptied collector again.
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "0"
+    asset: "cacao"
+memo: "~:few:MAYA:{{ addr_maya_fox }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - .balances[] | select(.denom == "cacao") | (.amount | tonumber) == (2500000000000000 + ${FEW_BAL} - 2000000000)
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .affiliate_collector_cacao == "${TAN_BAL}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false

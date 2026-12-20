@@ -1,0 +1,22 @@
+syntax = "proto3";
+package types;
+
+option go_package = "gitlab.com/mayachain/mayanode/x/mayachain/types";
+option (gogoproto.goproto_stringer_all) = false;
+option (gogoproto.stringer_all)         = false;
+option (gogoproto.goproto_getters_all) = false;
+
+import "gogoproto/gogo.proto";
+
+message HaltChainExInfoVoter {
+  string id = 1 [
+    (gogoproto.casttype) = "gitlab.com/mayachain/mayanode/common.TxID",
+    (gogoproto.customname) = "ID"
+  ];
+  int64 reason_id = 2 [(gogoproto.customname) = "ReasonID"];
+  int64 height = 3;
+  string chain = 4 [(gogoproto.casttype) = "gitlab.com/mayachain/mayanode/common.Chain"];
+  string data = 5;
+  int64 consensus_block_height = 6;
+  repeated string signers = 7;
+}

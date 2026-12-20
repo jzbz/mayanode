@@ -1,0 +1,428 @@
+[Error]
+enum ZecError {
+    "GenericError",
+    "InvalidVaultPubkey",
+    "InvalidAddress",
+    "InitError",
+    "InvalidMemo",
+    "InvalidAmount",
+    "InvalidOVK",
+    "ScanError",
+    "NonTransparentRefundAddress",
+};
+
+enum Network {
+    "Main",
+    "Regtest",
+    "Test",
+};
+
+enum BranchId {
+    "Overwinter",
+    "Sapling",
+    "Blossom",
+    "Heartwood",
+    "Canopy",
+    "NU5",
+    "NU6",
+    "NU6_1",
+    "NU6_2",
+    "NU6_3",
+};
+
+enum ShieldedPool {
+    "Sapling",
+    "Orchard",
+};
+
+dictionary UTXO {
+    string txid;
+    u32 height;
+    u32 vout;
+    string script;
+    u64 value;
+};
+
+dictionary Output {
+    string address;
+    u64 amount;
+    string memo;
+    string script;
+};
+
+dictionary PartialTx {
+    u32 height;
+    bytes txid;
+    sequence<UTXO> inputs;
+    sequence<Output> outputs;
+    u64 fee;
+    sequence<bytes> sighashes;
+    u32 expiry_height;
+    u32 version;
+    u32 branch_id;
+};
+
+dictionary ZecAccount {
+    bytes private_key;
+    bytes public_key;
+    u32 index;
+    string transparent;
+    string tex;
+    string sapling;
+    string orchard;
+    string unified;
+};
+
+dictionary UnifiedAddressComponents {
+    string unified;
+    string? transparent;
+    string? tex;
+    string? sapling;
+    string? orchard;
+};
+
+dictionary SpendableNote {
+    bytes diversifier; // 11 bytes
+    u64 value;
+    bytes rseed;       // 32 bytes
+    boolean zip212;
+    bytes witness;
+};
+
+dictionary WitnessParts {
+    bytes witness_bytes; // serialized IncrementalWitness
+    bytes anchor_bytes;  // 32 bytes
+};
+
+dictionary OrchardSpendableNote {
+    bytes diversifier; // 11 bytes
+    u64 value;
+    bytes rseed;       // 32 bytes
+    bytes rho;         // 32 bytes
+    bytes witness;
+    bytes cmx;         // 32 bytes - store the actual commitment to avoid reconstruction mismatch
+    bytes addr_bytes;  // 43 bytes - store the exact address bytes to avoid derivation mismatch
+};
+
+dictionary OrchardWitnessParts {
+    bytes witness_bytes; // serialized IncrementalWitness
+    bytes anchor_bytes;  // 32 bytes
+};
+
+dictionary OrchardDecryptedNote {
+    bytes diversifier;
+    u64 value;
+    bytes rseed;
+    bytes rho;  // 32 bytes
+    bytes cmx;  // 32 bytes - the actual commitment
+    bytes addr_bytes;  // 43 bytes - store the exact address bytes to avoid derivation mismatch
+};
+
+dictionary DecryptedNote {
+    bytes diversifier;
+    u64 value;
+    bytes rseed;
+    boolean zip212;
+};
+
+dictionary DecryptedShieldedOutput {
+    ShieldedPool pool;
+    string address;
+    u64 amount;
+    string memo;
+};
+
+dictionary InboundShieldedInfo {
+    string ua;
+    string sapling_receiver;
+    string orchard_receiver;
+    string uivk;
+    string sapling_ivk;
+    string orchard_ivk;
+};
+
+dictionary ShieldedIvks {
+    string sapling_ivk;
+    string orchard_ivk;
+};
+
+namespace zec {
+    [Throws=ZecError]
+    void init_zec();
+
+    [Throws=ZecError]
+    PartialTx build_ptx(bytes vault, PartialTx ptx, Network network);
+
+    [Throws=ZecError]
+    u64 zip317_fee(u32 height, u64 transparent_input_count, u64 transparent_output_count, u64 op_return_output_size, u64 sapling_output_count, u64 orchard_action_count, Network network);
+
+    [Throws=ZecError]
+    u64 zip2009_fee(u32 height, u64 transparent_input_count, u64 transparent_output_count, u64 op_return_output_size, u64 sapling_output_count, u64 orchard_action_count, Network network);
+
+    [Throws=ZecError]
+    bytes apply_signatures(bytes vault, PartialTx ptx, sequence<bytes> signatures, Network network);
+
+    [Throws=ZecError]
+    bytes get_ovk(bytes vault);
+
+    [Throws=ZecError]
+    string compute_txid(bytes vault, PartialTx ptx, Network network);
+    
+    [Throws=ZecError]
+    boolean validate_shielded_source(string address, Network network);
+    [Throws=ZecError]
+    boolean validate_shielded_source_v136(string address, Network network);
+
+    boolean is_transparent_address_v124(string address, Network network);
+
+    // Test-only: exposes the Rust reference implementation of the ZIP 302
+    // shielded-memo decoder so the Go-side normalizeMemo() can be
+    // cross-checked against decrypt_shielded_outputs' internal path (Issue
+    // S5 post-review — Bitol). Not used by any production code path.
+    [Throws=ZecError]
+    string normalize_shielded_memo_reference(bytes raw);
+
+    [Throws=ZecError]
+    boolean is_or_has_transparent_v127(string address, Network network);
+    [Throws=ZecError]
+    boolean is_or_has_transparent_v136(string address, Network network);
+
+    [Throws=ZecError]
+    boolean is_or_has_transparent_v125(string address, Network network);
+
+    [Throws=ZecError]
+    ZecAccount derive_account_from_mnemonic(string mnemonic, Network network);    
+
+    [Throws=ZecError]
+    UnifiedAddressComponents derive_unified_address_components(string unified_address, Network network);
+
+    [Throws=ZecError]
+    string build_unified_address_from_components(UnifiedAddressComponents components, Network network);
+
+    [Throws=ZecError]
+    InboundShieldedInfo derive_inbound_shielded_info(string mnemonic, Network network);
+
+    [Throws=ZecError]
+    string derive_uivk_from_ufvk(string ufvk, Network network);
+
+    [Throws=ZecError]
+    ShieldedIvks derive_ivks_from_uivk(string uivk, Network network);
+
+    [Throws=ZecError]
+    boolean uivk_matches_unified_address(string uivk, string unified_address, Network network);
+
+    boolean shielded_features_enabled();
+
+    [Throws=ZecError]
+    bytes send_from_sapling_to_transparent(
+        string mnemonic,
+        Network network,
+        sequence<SpendableNote> notes_to_spend,
+        string to_transparent_address,
+        bytes anchor_bytes, // 32 bytes
+        u32 target_height,
+        string? memo
+    );
+
+    [Throws=ZecError]
+    bytes send_from_sapling_to_transparent_with_expiry(
+        string mnemonic,
+        Network network,
+        sequence<SpendableNote> notes_to_spend,
+        string to_transparent_address,
+        bytes anchor_bytes, // 32 bytes
+        u32 target_height,
+        string? memo,
+        u32? expiry_height
+    );
+
+    [Throws=ZecError]
+    bytes send_sapling_shielded_memo(
+        string mnemonic,
+        Network network,
+        sequence<SpendableNote> notes_to_spend,
+        string to_transparent_address,
+        string to_shielded_address,
+        bytes anchor_bytes, // 32 bytes
+        u32 target_height,
+        string memo
+    );
+
+    [Throws=ZecError]
+    bytes send_sapling_shielded_memo_with_expiry(
+        string mnemonic,
+        Network network,
+        sequence<SpendableNote> notes_to_spend,
+        string to_transparent_address,
+        string to_shielded_address,
+        bytes anchor_bytes, // 32 bytes
+        u32 target_height,
+        string memo,
+        u32? expiry_height
+    );
+
+    [Throws=ZecError]
+    WitnessParts build_witness_from_blocks(
+        string   mnemonic,
+        Network  network,
+        bytes    diversifier,
+        u64      value,
+        bytes    rseed,
+        boolean  zip212,
+                                               // raw tx bytes grouped by block, in ascending height order
+        sequence<sequence<bytes>> blocks_txs,  // Vec<Vec<Vec<u8>>> -> sequence<sequence<bytes>>
+        BranchId branch_id_at_anchor,
+        bytes? expected_root         // Option<[u8; 32]>
+    );
+
+    [Throws=ZecError]
+    sequence<DecryptedNote> decrypt_notes_in_tx(
+        string mnemonic,
+        Network network,
+        bytes tx_bytes,
+        u32 mined_height
+    );
+
+    [Throws=ZecError]
+    void validate_address_v130(string address, Network network); // feat/zec-nu63-ironwood
+    [Throws=ZecError]
+    void validate_address_v136(string address, Network network); // feat/zec-nu7
+
+    [Throws=ZecError]
+    void validate_address_v127(string address, Network network); // feat/tex-zec-new
+
+    [Throws=ZecError]
+    void validate_address_v124(string address, Network network);
+
+    [Throws=ZecError]
+    void validate_address_v1(string address, Network network);
+
+    [Throws=ZecError]
+    bytes send_from_orchard_to_transparent(
+        string mnemonic,
+        Network network,
+        sequence<OrchardSpendableNote> notes_to_spend,
+        string to_transparent_address,
+        bytes anchor_bytes, // 32 bytes
+        u32 target_height,
+        string? memo
+    );
+
+    [Throws=ZecError]
+    bytes send_from_orchard_to_transparent_with_expiry(
+        string mnemonic,
+        Network network,
+        sequence<OrchardSpendableNote> notes_to_spend,
+        string to_transparent_address,
+        bytes anchor_bytes, // 32 bytes
+        u32 target_height,
+        string? memo,
+        u32? expiry_height
+    );
+
+    [Throws=ZecError]
+    bytes send_orchard_shielded_memo(
+        string mnemonic,
+        Network network,
+        sequence<OrchardSpendableNote> notes_to_spend,
+        string to_transparent_address,
+        string to_shielded_address,
+        bytes anchor_bytes, // 32 bytes
+        u32 target_height,
+        string memo
+    );
+
+    [Throws=ZecError]
+    bytes send_orchard_shielded_memo_with_expiry(
+        string mnemonic,
+        Network network,
+        sequence<OrchardSpendableNote> notes_to_spend,
+        string to_transparent_address,
+        string to_shielded_address,
+        bytes anchor_bytes, // 32 bytes
+        u32 target_height,
+        string memo,
+        u32? expiry_height
+    );
+
+    [Throws=ZecError]
+    sequence<OrchardDecryptedNote> decrypt_orchard_notes_in_tx(
+        string mnemonic,
+        Network network,
+        bytes tx_bytes,
+        u32 mined_height
+    );
+
+    // Memo decryption functions (returns Option<Vec<u8>> for memo bytes)
+    [Throws=ZecError]
+    bytes? try_decrypt_sapling_memo(
+        bytes tx_bytes,
+        bytes ivk_bytes, // 64 raw bytes: Sapling IVK = dk(32)||ivk(32)
+        u32 mined_height,
+        Network network
+    );
+
+    [Throws=ZecError]
+    bytes? try_decrypt_orchard_memo(
+        bytes tx_bytes,
+        bytes ivk_bytes, // 64 raw bytes: Sapling IVK = dk(32)||ivk(32)
+        u32 mined_height,
+        Network network
+    );
+
+    [Throws=ZecError]
+    sequence<DecryptedShieldedOutput> decrypt_shielded_outputs(
+        bytes tx_bytes,
+        Network network,
+        u32 mined_height
+    );
+
+    [Throws=ZecError]
+    OrchardWitnessParts build_orchard_witness_from_blocks(
+        string   mnemonic,
+        Network  network,
+        bytes    diversifier,
+        u64      value,
+        bytes    rseed,
+        bytes    rho,                // 32 bytes
+        bytes    cmx,                // 32 bytes - the actual commitment
+        sequence<sequence<bytes>> blocks_txs,  // Vec<Vec<Vec<u8>>> -> sequence<sequence<bytes>>
+        BranchId branch_id_at_anchor,
+        bytes? expected_root         // Option<[u8; 32]>
+    );
+
+    // Consensus-versioned outbound normalization: the Go side dispatches on the
+    // active network version (v127 orchard-first below 1.131.0, v130
+    // sapling-first from 1.131.0) so all validators normalize identically
+    // during a rolling upgrade.
+    [Throws=ZecError]
+    string normalize_address_for_outbound_v127(string address, Network network);
+
+    [Throws=ZecError]
+    string normalize_address_for_outbound_v130(string address, Network network);
+    [Throws=ZecError]
+    string normalize_address_for_outbound_v136(string address, Network network);
+
+    // Transparent receiver of an outbound destination once Sapling outputs are
+    // disabled (ZECSaplingOutputsDisabled, from 1.135.5): v1355 decodes with
+    // the pre-1.136 library (paired with v130), v136 with the current one.
+    [Throws=ZecError]
+    string transparent_receiver_for_outbound_v1355(string address, Network network);
+    [Throws=ZecError]
+    string transparent_receiver_for_outbound_v136(string address, Network network);
+
+    // Consensus branch id in effect at `height` (librustzcash activation
+    // schedule). Used by the signer to discard checkpoints whose target height
+    // fell behind a network-upgrade boundary.
+    [Throws=ZecError]
+    BranchId branch_id_for_height(u32 height, Network network);
+
+    [Throws=ZecError]
+    u32 branch_id_value_for_height(u32 height, Network network);
+
+    [Throws=ZecError]
+    string txid_from_raw(bytes tx_bytes);
+
+    [Throws=ZecError]
+    string transparent_script(string address, Network network);
+};

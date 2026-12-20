@@ -1,0 +1,31 @@
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  initial_height: "0"
+  app_state:
+    mayachain:
+      store_version: "123"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.123.0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .current == "1.123.0"
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.124.0"
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn
+asserts:
+  - .balances[]|select(.denom=="aztec")|.amount|tonumber == 10000000000

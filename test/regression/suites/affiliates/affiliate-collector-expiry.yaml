@@ -1,0 +1,111 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-big-pool-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    mayachain:
+      mimirs:
+        - key: MAYANAMEGRACEPERIODBLOCKS
+          value: "5"
+        - key: PREFERREDASSETOUTBOUNDFEEMULTIPLIER
+          value: "100000"
+      mayanames:
+        - name: few
+          expire_block_height: "2"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: MAYA
+              address: {{ addr_maya_cat }}
+            - chain: BTC
+              address: {{ addr_btc_cat }}
+        - name: tan
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: MAYA
+              address: {{ addr_maya_cat }}
+            - chain: BTC
+              address: {{ addr_btc_pig }}
+      affiliate_collectors:
+        - name: few
+          cacao_amount: "${FEW_BAL=12345000000}"
+        - name: tan
+          cacao_amount: "${TAN_BAL=67890000000}"
+      affiliate_collector_module: "80235000000"
+---
+type: create-blocks
+count: 1
+---
+# Two names owned by the same account keep separate balances and payout aliases.
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .affiliate_collector_cacao == "${FEW_BAL}"
+  - .aliases[1].address == "{{ addr_btc_cat }}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .affiliate_collector_cacao == "${TAN_BAL}"
+  - .aliases[1].address == "{{ addr_btc_pig }}"
+---
+# MAYA retains ownership through the configured five-block grace period.
+type: create-blocks
+count: 6
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .expire_block_height == 2
+  - .affiliate_collector_cacao == "${FEW_BAL}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .owner == null
+  - .affiliate_collector_cacao == "${FEW_BAL}"
+---
+# Re-registration settles the stored old owner even after the public lookup expires.
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:few:MAYA:{{ addr_maya_fox }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .owner == "{{ addr_maya_fox }}"
+  - .affiliate_collector_cacao == "0"
+  - .expire_block_height > 1000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .affiliate_collector_cacao == "${TAN_BAL}"
+---
+# Reclamation is paid by FOX, and CAT receives its complete available balance.
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - .balances[] | select(.denom == "cacao") | (.amount | tonumber) == (2500000000000000 + ${FEW_BAL})
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false

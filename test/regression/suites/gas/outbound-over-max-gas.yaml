@@ -1,0 +1,129 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-3usd-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+# The pre-audit two-scenario version relied on scenario 1's swap to drift
+# the USDX pool so scenario 2's outbound was large enough to exceed the
+# default PauseOnSlashThreshold (10,000 CACAO). With scenario 1 dropped
+# (Least Authority Issue B closed the lenient-gas path scenario 1 asserted),
+# the sole remaining scenario's outbound is smaller and the resulting bond
+# slash sits under threshold, so the chain-halt path never fires. Lower the
+# threshold to 1 so any theft-class slash triggers HaltETHChain, keeping
+# the halt behavior under test without inflating pool sizes.
+type: tx-mimir
+signer: {{ addr_maya_dog }}
+key: PauseOnSlashThreshold
+value: 1
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Any theft above SubsidizeMaxPoolDepthBasisPoints of the pool's CACAO depth is
+# suspended uncompensated. Pin it to 1 bps so this scenario's theft always
+# crosses the threshold regardless of fee/gas drift in the pool numbers, keeping
+# the suspension path under test deterministically.
+########################################################################################
+type: tx-mimir
+signer: {{ addr_maya_dog }}
+key: SubsidizeMaxPoolDepthBasisPoints
+value: 1
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# swap to token
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "1500000000000"
+    asset: "cacao"
+memo: "=:${ASSET=ETH.USDX-0X9999999999999999999999999999999999999999}:{{ addr_eth_cat }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+---
+########################################################################################
+# Least Authority Issue B (Maya Protocol Integration initial audit, 2026-06-11):
+# The pre-audit test verified that observing an outbound with gas over the
+# per-outbound MaxGas ceiling but still under the global MaxETHGas was silently
+# accepted. That leniency is the exact vulnerability LA flagged for non-gas-asset
+# outbounds — a malicious signer of e.g. an ERC20 transfer could inflate paid
+# ETH gas without slashing. Post-audit (handleV133 / matchActionItemV133), the
+# ceiling check applies to non-gas-asset outbounds and slashes the signer, so
+# that scenario is exercised by the MaxETHGas case below (which slashes for a
+# stricter reason). The scenario is not re-added here to avoid a queue-state
+# cascade with the MaxETHGas case that follows.
+########################################################################################
+# observe outbound using more than MaxETHGas should slash and leave in queue
+########################################################################################
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: ETH
+      from_address: {{ addr_eth_dog }}
+      to_address: {{ addr_eth_cat }}
+      coins:
+        - amount: "5853726600"
+          asset: "${ASSET}"
+          decimals: 8
+      gas:
+        - amount: "50000001" # should trigger slash over max
+          asset: "ETH.ETH"
+      memo: "OUT:{{ native_txid 1 }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1 # outbound remains in queue
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  # One pool slash event, for the stolen token only. The ETH gas is in the bond
+  # penalty but is not a pool loss here: addGasFees already handed it to the
+  # GasManager, which debits and reimburses it at EndBlock (MR !835 review).
+  - '[.txs[]|.result.events[]|select(.type=="slash")]|length == 1'
+  - '[.txs[]|.result.events[]|select(.type=="slash")|.pool]|. == ["${ASSET}"]'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTETHCHAIN # chain halted
+---
+# The theft exceeded the pool-depth threshold (pinned to 1 bps above), so the
+# pool is suspended uncompensated: the stolen asset is debited from the pool,
+# CACAO is NOT credited. The pool and its LP remain in state (ExportGenesis
+# filters Suspended pools from the export, so they are intentionally absent
+# from the export fixture — assert them here).
+type: check
+endpoint: http://localhost:1317/mayachain/pool/${ASSET}
+asserts:
+  - .status == "Suspended"
+  - .balance_asset == "88292546800"
+  - .balance_cacao == "1512013381397"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/${ASSET}/liquidity_providers
+asserts:
+  - .|length == 1 # LP survives suspension in state
+---
+type: fail-export-invariants

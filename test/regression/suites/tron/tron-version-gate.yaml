@@ -1,0 +1,151 @@
+{{ template "default-state.yaml" }}
+---
+# The network runs 1.135.0: TRON is not activated.
+type: state
+genesis:
+  app_state:
+    mayachain:
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.135.0"
+---
+type: create-blocks
+count: 1
+---
+# the genesis vault is built from the 1.135 support chains: no TRON
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .|length == 9
+  - '[.[]|select(.chain == "TRON")]|length == 0'
+---
+# a TRON observation fails ValidateBasic (code 6), as on a 1.135 binary
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: TRON
+    from_address: {{ addr_tron_fox }}
+    to_address: {{ addr_tron_dog }}
+    coins:
+      - amount: "10000000000"
+        asset: "TRON.TRX"
+        decimals: 6
+    gas:
+      - amount: "1"
+        asset: "TRON.TRX"
+    memo: "+:TRON.TRX:{{ addr_maya_fox }}"
+  block_height: 1000
+  finalise_height: 1000
+  observed_pub_key: {{ pubkey_dog }}
+---
+# the TRON heartbeat is not recorded before 1.136.0
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 74000000
+chain: TRON
+transaction_size: 1
+transaction_rate: 8600000
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock
+asserts:
+  - '[.[]|select(.chain == "TRON")|.last_observed_in]|add // 0 == 0'
+---
+# TRON destinations are refused before activation (refund to the sender)
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 2 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "1000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:TRON.TRX:TNFBzWuCbv3B6XdT1nkaXmjYd2yVy6kTQx"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.chain == "TRON")]|length == 0'
+---
+########################################################################################
+# upgrade to 1.136.0
+########################################################################################
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.136.0"
+---
+type: create-blocks
+count: 2
+---
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 74000200
+chain: TRON
+transaction_size: 1
+transaction_rate: 8600000
+---
+# own block: both messages are signed by dog, and the second would reuse the
+# account sequence of the committed state
+type: create-blocks
+count: 1
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 3 }}'
+    chain: TRON
+    from_address: {{ addr_tron_fox }}
+    to_address: {{ addr_tron_dog }}
+    coins:
+      - amount: "10000000000"
+        asset: "TRON.TRX"
+        decimals: 6
+    gas:
+      - amount: "1"
+        asset: "TRON.TRX"
+    memo: "+:TRON.TRX:{{ addr_maya_fox }}"
+  block_height: 74000201
+  finalise_height: 74000201
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# the asset-only add creates the TRON.TRX pool and holds the TRX as pending
+# liquidity until the CACAO side arrives (so /pools, which lists pools with
+# depth, does not show it yet)
+type: check
+endpoint: http://localhost:1317/mayachain/pool/TRON.TRX
+asserts:
+  - .asset == "TRON.TRX"
+  - .decimals|tonumber == 6
+  - .pending_inbound_asset|tonumber == 10000000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/TRON
+asserts:
+  - .[0].last_observed_in >= 74000200

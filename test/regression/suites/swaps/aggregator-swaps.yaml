@@ -1,0 +1,86 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+---
+########################################################################################
+# swap to swap out aggregator contract
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1000000000000"
+    asset: "cacao"
+memo: "=:e:{{ addr_eth_fox }}::::6f3848:19e4348"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# check explicit match on queue/keysign as types have bit us multiple times
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - |
+    .[0] == {
+      chain: "ETH",
+      to_address: "0xe3c64974c78f5693bd2bc68b3221d58df5c6e877",
+      vault_pub_key: "tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx",
+      coin: {
+        asset: "ETH.ETH",
+        amount: "81684628"
+      },
+      memo: "OUT:347A731D7D756B7C7408258529EDF1C66134678634DAB1CFD9E9353A79B74FC8",
+      max_gas: [
+        {
+          asset: "ETH.ETH",
+          amount: "960000",
+          decimals: 8
+        }
+      ],
+      gas_rate: 120,
+      in_hash: "347A731D7D756B7C7408258529EDF1C66134678634DAB1CFD9E9353A79B74FC8",
+      aggregator: "0x69800327b38A4CeF30367Dec3f64c2f2386f3848",
+      aggregator_target_asset: "0x6f67873ebc41ed88B08A9265Bd16480f819e4348",
+      aggregator_target_limit: "0",
+      height: 2,
+      clout_spent: "0"
+    }
+---
+type: check
+endpoint: http://localhost:1317/mayachain/keysign/2/tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+asserts:
+  - |
+    .keysign.tx_array[0] == 
+      {
+        chain: "ETH",
+        to_address: "0xe3c64974c78f5693bd2bc68b3221d58df5c6e877",
+        vault_pub_key: "tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx",
+        coin: {
+          asset: "ETH.ETH",
+          amount: "81684628"
+        },
+        memo: "OUT:347A731D7D756B7C7408258529EDF1C66134678634DAB1CFD9E9353A79B74FC8",
+        max_gas: [
+          {
+            asset: "ETH.ETH",
+            amount: "960000",
+            decimals: 8
+          }
+        ],
+        gas_rate: 120,
+        in_hash: "347A731D7D756B7C7408258529EDF1C66134678634DAB1CFD9E9353A79B74FC8",
+        aggregator: "0x69800327b38A4CeF30367Dec3f64c2f2386f3848",
+        aggregator_target_asset: "0x6f67873ebc41ed88B08A9265Bd16480f819e4348",
+        "aggregator_target_limit": "0",
+        "clout_spent": "0"
+      }
+  - .signature == "gjVrD2MZ1XcDQepUvpFbc1htI05maPwljSieuIu8fy5LCMOeeSvLlkZq9Dl3tVNsMPo/rffuO4zle7MdtU75pA=="

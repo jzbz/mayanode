@@ -1,0 +1,206 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-big-pool-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    mayachain:
+      mimirs:
+        - key: PREFERREDASSETOUTBOUNDFEEMULTIPLIER
+          value: "1"
+      mayanames:
+        - name: few
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: MAYA
+              address: {{ addr_maya_cat }}
+            - chain: BTC
+              address: {{ addr_btc_cat }}
+        - name: tan
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: MAYA
+              address: {{ addr_maya_cat }}
+            - chain: BTC
+              address: {{ addr_btc_pig }}
+      affiliate_collectors:
+        - name: few
+          cacao_amount: "0"
+        - name: tan
+          cacao_amount: "0"
+      affiliate_collector_module: "0"
+---
+type: create-blocks
+count: 1
+---
+# The same swap pays both names. Their preferred swaps must keep distinct aliases.
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: ETH
+      from_address: {{ addr_eth_fox }}
+      to_address: {{ addr_eth_dog }}
+      coins:
+        - amount: "100000000"
+          asset: "ETH.ETH"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "ETH.ETH"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}::few/tan:100/100"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/swap
+asserts:
+  - '[.[] | select(.tx.memo | startswith("MAYA-PREFERRED-ASSET-"))] | length == 2'
+  - '[.[] | select(.tx.memo == "MAYA-PREFERRED-ASSET-few")][0].destination == "{{ addr_btc_cat }}"'
+  - '[.[] | select(.tx.memo == "MAYA-PREFERRED-ASSET-tan")][0].destination == "{{ addr_btc_pig }}"'
+  - '[.[] | select(.tx.memo | startswith("MAYA-PREFERRED-ASSET-")) | .tx.coins[0].amount | tonumber] | all(. > 0)'
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[] | select(.coin.asset == "BTC.BTC")] | length == 2'
+  - '[.[] | select(.to_address == "{{ addr_btc_cat }}")] | length == 1'
+  - '[.[] | select(.to_address == "{{ addr_btc_pig }}")] | length == 1'
+  - '[.[] | select(.coin.asset == "BTC.BTC") | .coin.amount | tonumber] | all(. > 0)'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .affiliate_collector_cacao == "0"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .affiliate_collector_cacao == "0"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false
+---
+# Admit FEW's next payout, then halt BTC before its queued swap executes.
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: ETH
+      from_address: {{ addr_eth_fox }}
+      to_address: {{ addr_eth_dog }}
+      coins:
+        - amount: "100000000"
+          asset: "ETH.ETH"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "ETH.ETH"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}::few:100"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/swap
+asserts:
+  - '[.[] | select(.tx.memo == "MAYA-PREFERRED-ASSET-few")] | length == 1'
+  - '[.[] | select(.tx.memo == "MAYA-PREFERRED-ASSET-few")][0].tx.coins[0].amount == "${REFUND=996012018}"'
+---
+type: tx-mimir
+key: HaltBTCTrading
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+# Failed execution removes the preferred swap and restores its CACAO to FEW only.
+type: check
+endpoint: http://localhost:1317/mayachain/queue/swap
+asserts:
+  - '[.[] | select(.tx.memo | startswith("MAYA-PREFERRED-ASSET-"))] | length == 0'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .affiliate_collector_cacao == "${REFUND}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .affiliate_collector_cacao == "0"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[] | select(.coin.asset == "BTC.BTC")] | length == 2'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .affiliate_collector_cacao == "${REFUND}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/affiliate_collector
+asserts:
+  - .coins[] | select(.denom == "cacao") | .amount == "${REFUND}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false
+---
+# Clearing the preferred asset releases restored CACAO; the other name remains empty.
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "0"
+    asset: "cacao"
+memo: "~:few:MAYA:{{ addr_maya_cat }}::MAYA.CACAO"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .affiliate_collector_cacao == "0"
+  - .preferred_asset == "."
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .affiliate_collector_cacao == "0"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false

@@ -1,0 +1,426 @@
+# v134: unstick DASH churn migrations blocked by credited below-dust InstantSend inbounds,
+# and remove the same credited dust from ActiveVaults before their next churn.
+#
+# Mirrors mainnet: two RetiringVaults whose DASH ledger is inflated by credited 1,010-duff
+# dust the bifrost signer never spends (5 x 1,010 and 6 x 1,010). Their full-sweep MIGRATE
+# (amount + MaxGas == ledger) can never balance against the spendable UTXO.
+#
+# Upgrading to 1.134.0 runs migrateStoreV134 (regtest variant uses the same pinned ledgers and
+# dust as mainnet), which reduces each ledger to the spendable UTXO. The next migrateFunds round
+# then queues MIGRATEs whose amount + MaxGas equals exactly that spendable balance.
+#
+# The same migration clears the slash points of every node account. Genesis has no slash points
+# field, so the suite seeds an inbound observed only by a non-node (cat) whose outbound completed
+# at height 1: with SIGNINGTRANSACTIONPERIOD = 1, LackObserving at height 2 charges the Active
+# node (dog) the mimir LACKOFOBSERVATIONPENALTY of 50,000. After the upgrade it is back to zero.
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "100000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "133"
+      network_fees:
+        - chain: DASH
+          transaction_fee_rate: "8" # mainnet observed_fee_rate; MaxGas = 451 x 12 = 5412
+          transaction_size: "451"
+      pools:
+        - asset: DASH.DASH
+          status: Available
+          balance_cacao: "100000000000000000"
+          balance_asset: "100000000000"
+          LP_units: "100000000000000000"
+          decimals: "8"
+          synth_units: "0"
+      liquidity_providers:
+        - asset: DASH.DASH
+          cacao_address: {{ addr_maya_cat }}
+          asset_address: ""
+          last_add_height: "1"
+          units: "100000000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          cacao_deposit_value: "100000000000000000"
+          asset_deposit_value: "100000000000"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - DASH
+          coins:
+            - amount: "100000000000"
+              asset: DASH.DASH
+              decimals: "8"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_dog }}
+          status: ActiveVault
+          type: AsgardVault
+        # second ActiveVault (pig) carrying 3 x 1,010 credited dust, like mainnet …hvpljmch
+        - block_height: "0"
+          chains:
+            - MAYA
+            - DASH
+          coins:
+            - amount: "10000003030"
+              asset: DASH.DASH
+              decimals: "8"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_pig }}
+          status: ActiveVault
+          type: AsgardVault
+        - block_height: "0"
+          status_since: "0"
+          chains:
+            - MAYA
+            - DASH
+          coins:
+            - amount: "3930504"
+              asset: DASH.DASH
+              decimals: "8"
+          pending_tx_block_heights:
+            - "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8 # fox
+          status: RetiringVault
+          type: AsgardVault
+        - block_height: "0"
+          status_since: "0"
+          chains:
+            - MAYA
+            - DASH
+          coins:
+            - amount: "5895754"
+              asset: DASH.DASH
+              decimals: "8"
+          pending_tx_block_heights:
+            - "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30 # cat
+          status: RetiringVault
+          type: AsgardVault
+      # The stuck MIGRATEs mainnet has queued: built from the inflated ledger
+      # (amount + MaxGas == ledger), so the signer can never build them.
+      tx_outs:
+        - height: "1"
+          tx_array:
+            - chain: DASH
+              to_address: {{ addr_dash_dog }}
+              vault_pub_key: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8
+              coin:
+                asset: DASH.DASH
+                amount: "3925092"
+                decimals: "8"
+              memo: "MIGRATE:1"
+              max_gas:
+                - asset: DASH.DASH
+                  amount: "5412"
+                  decimals: "8"
+              gas_rate: "12"
+              in_hash: "0000000000000000000000000000000000000000000000000000000000000000"
+            - chain: DASH
+              to_address: {{ addr_dash_dog }}
+              vault_pub_key: tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30
+              coin:
+                asset: DASH.DASH
+                amount: "5890342"
+                decimals: "8"
+              memo: "MIGRATE:1"
+              max_gas:
+                - asset: DASH.DASH
+                  amount: "5412"
+                  decimals: "8"
+              gas_rate: "12"
+              in_hash: "0000000000000000000000000000000000000000000000000000000000000000"
+            # completed outbound of an inbound only cat (not a node) observed
+            - chain: DASH
+              to_address: {{ addr_dash_cat }}
+              vault_pub_key: {{ pubkey_dog }}
+              coin:
+                asset: DASH.DASH
+                amount: "100000000"
+                decimals: "8"
+              memo: "OUT:{{ observe_txid 9 }}"
+              max_gas:
+                - asset: DASH.DASH
+                  amount: "5412"
+                  decimals: "8"
+              gas_rate: "12"
+              in_hash: "{{ observe_txid 9 }}"
+              out_hash: "{{ observe_txid 8 }}"
+      observed_tx_in_voters:
+        - tx_id: "{{ observe_txid 9 }}"
+          height: "1"
+          tx:
+            status: "done"
+            block_height: "1"
+            finalise_height: "1"
+            signers:
+              - {{ addr_maya_cat }}
+            observed_pub_key: {{ pubkey_dog }}
+            tx:
+              id: "{{ observe_txid 9 }}"
+              chain: DASH
+              from_address: {{ addr_dash_cat }}
+              to_address: {{ addr_dash_dog }}
+              coins:
+                - asset: DASH.DASH
+                  amount: "100000000"
+              gas:
+                - asset: DASH.DASH
+                  amount: "1744"
+              memo: ""
+          txs:
+            - status: "done"
+              block_height: "1"
+              finalise_height: "1"
+              signers:
+                - {{ addr_maya_cat }}
+              observed_pub_key: {{ pubkey_dog }}
+              tx:
+                id: "{{ observe_txid 9 }}"
+                chain: DASH
+                from_address: {{ addr_dash_cat }}
+                to_address: {{ addr_dash_dog }}
+                coins:
+                  - asset: DASH.DASH
+                    amount: "100000000"
+                gas:
+                  - asset: DASH.DASH
+                    amount: "1744"
+                memo: ""
+          finalised_height: "1"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.133.0"
+      mimirs:
+        # migrateFunds runs when (height - status_since) % FundMigrationInterval == 0; with 2
+        # rounds the round at height 10 is a full sweep. No round fires before the upgrade.
+        - key: FUNDMIGRATIONINTERVAL
+          value: "10"
+        - key: CHURNMIGRATEROUNDS
+          value: "2"
+        # seed slash points: LackObserving checks the outbounds of height - 1 and charges every
+        # Active node that did not observe their inbound
+        - key: SIGNINGTRANSACTIONPERIOD
+          value: "1"
+        - key: LACKOFOBSERVATIONPENALTY
+          value: "50000"
+---
+type: create-blocks
+count: 2
+---
+# LackObserving at height 2 charged the node for the inbound it never observed
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .slash_points == 50000
+---
+# before the upgrade both retiring vaults carry the dust-inflated ledger
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 3930504
+  - .[]|select(.pub_key=="tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 5895754
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 100000000000
+  - .[]|select(.pub_key=="{{ pubkey_pig }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 10000003030
+---
+# before the upgrade the two stuck MIGRATEs are queued, each sweeping the inflated ledger
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 2
+  - .[]|select(.vault_pub_key=="tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8")|(.coin.amount|tonumber) + (.max_gas[0].amount|tonumber) == 3930504
+  - .[]|select(.vault_pub_key=="tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30")|(.coin.amount|tonumber) + (.max_gas[0].amount|tonumber) == 5895754
+  - all(.[]; .memo == "MIGRATE:1")
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.134.0"
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  # the store migration already ran this block; "current" is persisted one block later
+  - .next == "1.134.0"
+---
+# v134 reduced each retiring ledger to its spendable UTXO; other vaults untouched
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 3925454
+  - .[]|select(.pub_key=="tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 5889694
+  # the dust-inflated ActiveVault loses exactly its credited dust; the clean one is untouched
+  - .[]|select(.pub_key=="{{ pubkey_pig }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 10000000000
+  - .[]|select(.pub_key=="{{ pubkey_pig }}").status == "ActiveVault"
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 100000000000
+  - .[]|select(.pub_key=="tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8").status == "RetiringVault"
+---
+# v134 cleared every node's slash points
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .slash_points == 0
+---
+# the stuck MIGRATEs were dropped and the retiring vaults no longer report pending heights
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8")|(.pending_tx_block_heights // [])|length == 0
+  - .[]|select(.pub_key=="tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30")|(.pending_tx_block_heights // [])|length == 0
+---
+# the DASH pool is not touched (the dust was never credited to it)
+type: check
+endpoint: http://localhost:1317/mayachain/pool/DASH.DASH
+asserts:
+  - .balance_asset|tonumber == 100000000000
+  - .balance_cacao|tonumber == 100000000000000000
+---
+type: create-blocks
+count: 8
+---
+# the next migration round sweeps exactly the spendable balance (amount + MaxGas)
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 2
+  - .[]|select(.vault_pub_key=="tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8")|(.coin.amount|tonumber) + (.max_gas[0].amount|tonumber) == 3925454
+  - .[]|select(.vault_pub_key=="tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30")|(.coin.amount|tonumber) + (.max_gas[0].amount|tonumber) == 5889694
+  - all(.[]; .memo == "MIGRATE:10")
+  # migrations go to an ActiveVault, never back to a retiring one
+  - all(.[]; .to_address == "{{ addr_dash_pig }}")
+---
+# Bifrost signs each MIGRATE as a single-input tx sweeping the spendable UTXO: the signer's real
+# numbers (TestBuildMigrateTxWithCreditedDust) are 3,923,710 + 1,744 gas and 5,887,950 + 1,744 gas.
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: DASH
+      from_address: {{ addr_dash_fox }}
+      to_address: {{ addr_dash_pig }}
+      coins:
+        - amount: "3923710"
+          asset: "DASH.DASH"
+          decimals: 8
+      gas:
+        - amount: "1744"
+          asset: "DASH.DASH"
+      memo: "MIGRATE:10"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: DASH
+      from_address: {{ addr_dash_cat }}
+      to_address: {{ addr_dash_pig }}
+      coins:
+        - amount: "5887950"
+          asset: "DASH.DASH"
+          decimals: 8
+      gas:
+        - amount: "1744"
+          asset: "DASH.DASH"
+      memo: "MIGRATE:10"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30
+---
+type: create-blocks
+count: 2
+---
+# the destination vault (pig) observes both migrations arriving
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: DASH
+      from_address: {{ addr_dash_fox }}
+      to_address: {{ addr_dash_pig }}
+      coins:
+        - amount: "3923710"
+          asset: "DASH.DASH"
+          decimals: 8
+      gas:
+        - amount: "1744"
+          asset: "DASH.DASH"
+      memo: "MIGRATE:10"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_pig }}
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: DASH
+      from_address: {{ addr_dash_cat }}
+      to_address: {{ addr_dash_pig }}
+      coins:
+        - amount: "5887950"
+          asset: "DASH.DASH"
+          decimals: 8
+      gas:
+        - amount: "1744"
+          asset: "DASH.DASH"
+      memo: "MIGRATE:10"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_pig }}
+---
+type: create-blocks
+count: 1
+---
+# both migrations matched (no theft slash): the queue is empty, the retiring ledgers are empty
+# and both vaults retired, and the destination vault received the swept balances
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vault/tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8
+asserts:
+  - .status == "InactiveVault"
+  - ([.coins[]?|select(.asset=="DASH.DASH")|.amount|tonumber]|add // 0) == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vault/tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30
+asserts:
+  - .status == "InactiveVault"
+  - ([.coins[]?|select(.asset=="DASH.DASH")|.amount|tonumber]|add // 0) == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .|length == 2
+  - .[]|select(.pub_key=="{{ pubkey_pig }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 10000000000 + 3923710 + 5887950
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == 100000000000
+---
+# the reset ran once: observations that reach consensus redeem their own points, so the node
+# still ends at zero
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .slash_points == 0

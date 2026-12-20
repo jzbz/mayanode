@@ -1,0 +1,623 @@
+{{ template "5-validators-btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# check with disabled CACAOPool
+# check balances before deposit
+########################################################################################
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount == "${INITIAL_FOX_CACAO=2500000000000}" # 25,000 CACAO
+---
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_cat }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount == "${INITIAL_CAT_CACAO=2500000000000}" # 25,000 CACAO
+---
+########################################################################################
+# deposit cacao
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${DEPOSIT_FOX_CACAO=667700000000}" # 6,667 CACAO
+    asset: "MAYA.CACAO"
+memo: "pool+"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# check balances after deposit - fox sent the funds which are refunded and CACAOPool should be zero
+########################################################################################
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount|tonumber == ${INITIAL_FOX_CACAO}-1*${TX_FEE=2000000000} # 25,000 CACAO - 1x (only send) 0.2 CACAO tx fee
+  - .result[0].amount == "${INITIAL_FOX_CACAO=2498000000000}" # 24,980 CACAO
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/cacao_pool
+asserts:
+  - .name == "cacao_pool"
+  - .address == "{{ addr_module_cacao_pool }}" # "tmaya167q2uvp3pzqjkefx3qd275yfdgee9fadhejgwg"
+  - .coins|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .cacao_address == "{{ addr_maya_fox }}"
+  - .deposit_amount == "0"
+  - .last_deposit_height == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="refund")]|length == 1'
+  - .txs[].result.events[]|select(.type=="refund").code == "1"
+  - .txs[].result.events[]|select(.type=="refund").reason| contains("CACAOPool disabled")
+---
+########################################################################################
+# now enable CACAOPool
+########################################################################################
+type: tx-mimir
+key: CACAOPoolEnabled
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 3
+---
+########################################################################################
+# check balances before deposit
+########################################################################################
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount == "${INITIAL_FOX_CACAO=2498000000000}" # 24,980 CACAO
+---
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_cat }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount == "${INITIAL_CAT_CACAO=2500000000000}" # 25,000 CACAO
+---
+########################################################################################
+# deposit cacao
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${DEPOSIT_FOX_CACAO=667700000000}" # 6,667 CACAO
+    asset: "MAYA.CACAO"
+memo: "pool+"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# check balances after deposit
+########################################################################################
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount|tonumber == ${INITIAL_FOX_CACAO}-${DEPOSIT_FOX_CACAO}-${TX_FEE=2000000000} # 24,960 CACAO - 6677 CACAO - 0.2 CACAO tx fee
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/cacao_pool
+asserts:
+  - .name == "cacao_pool"
+  - .address == "{{ addr_module_cacao_pool }}" # "tmaya167q2uvp3pzqjkefx3qd275yfdgee9fadhejgwg"
+  - .coins[0].denom == "cacao"
+  - .coins[0].amount == "${DEPOSIT_FOX_CACAO}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .cacao_address == "{{ addr_maya_fox }}"
+  - .deposit_amount == "${DEPOSIT_FOX_CACAO}"
+  - .last_deposit_height == 3
+---
+########################################################################################
+# withdraw cacao without affiliate
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:5000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .cacao_address == "{{ addr_maya_fox }}"
+  - .deposit_amount == "${DEPOSIT_FOX_CACAO}"
+  - .withdraw_amount|tonumber == ${DEPOSIT_FOX_CACAO}/2 # 667700000000 / 2 (5000 bps)
+  - .last_deposit_height == 3
+  - .last_withdraw_height == 4
+---
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount|tonumber == ${INITIAL_FOX_CACAO}-${DEPOSIT_FOX_CACAO}/2-2*${TX_FEE} # 24,960 CACAO - 6677 CACAO + 50% withdraw - 2x 0.2 CACAO tx fee (this withdraw and the earlier deposit tx-deposit)
+  - .result[0].amount|tonumber == ${BALANCE_FOX_CACAO=2160150000000}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/cacao_pool
+asserts:
+  - .name == "cacao_pool"
+  - .address == "{{ addr_module_cacao_pool }}" # "tmaya167q2uvp3pzqjkefx3qd275yfdgee9fadhejgwg"
+  - .coins[0].denom == "cacao"
+  - .coins[0].amount|tonumber == ${DEPOSIT_FOX_CACAO}/2 # 6,667 CACAO deposit - 50% withdraw
+---
+#######################################################################################
+# withdraw cacao with invalid affiliate pts (limit for affiliate bps on withdraw is always 100%)
+#######################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:10000:{{ addr_maya_cat }}:11000"
+---
+type: create-blocks
+count: 1
+---
+# withdraw was rejected - cacao provider values remained the same
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .cacao_address == "{{ addr_maya_fox }}"
+  - .deposit_amount == "${DEPOSIT_FOX_CACAO}"
+  - .withdraw_amount|tonumber == ${DEPOSIT_FOX_CACAO}/2
+  - .last_deposit_height == 3
+  - .last_withdraw_height == 4
+---
+########################################################################################
+# withdraw cacao with affiliate - no profit -> affiliate gets nothing
+########################################################################################
+type: tx-mimir
+key: MaxAffiliateFeeBasisPoints
+value: 10000
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:10000:{{ addr_maya_cat }}:5000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .cacao_address == "{{ addr_maya_fox }}"
+  - .deposit_amount == "${DEPOSIT_FOX_CACAO}"
+  - .withdraw_amount == "${DEPOSIT_FOX_CACAO}"
+  - .pnl == "0"
+  - .last_deposit_height == 3
+  - .last_withdraw_height == 7
+---
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount|tonumber == ${BALANCE_FOX_CACAO} + ${DEPOSIT_FOX_CACAO}/2 - 2*${TX_FEE}
+  - ${BALANCE_FOX_CACAO=2488000000000} == 2488000000000
+---
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_cat }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount == "${INITIAL_CAT_CACAO}" # no profit, so no affiliate fee
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/cacao_pool
+asserts:
+  - .name == "cacao_pool"
+  - .address == "{{ addr_module_cacao_pool }}"
+  - .coins | length == 0 # 100% withdrawn
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - .pol.cacao_deposited == "0"
+  - .pol.cacao_withdrawn == "0"
+  - .pol.value == "0"
+  - .pol.pnl == "0"
+  - .pol.current_deposit == "0"
+  - 'all(.reserve|.[]; . == "0")'
+  - 'all(.providers|.[]; . == "0")'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .txs[0].result.events[-1].type == "cacao_pool_withdraw"
+  - .txs[0].result.events[-1].cacao_address == "{{ addr_maya_fox }}"
+  - .txs[0].result.events[-1].cacao_amount == "333850000000"
+  - .txs[0].result.events[-1].basis_points == "10000"
+  - .txs[0].result.events[-1].units == "333850000000"
+  - .txs[0].result.events[-1].affiliate_amount == "0"
+  - .txs[0].result.events[-1].affiliate_basis_points == "5000"
+  - .txs[0].result.events[-1]|keys|length == 8
+---
+########################################################################################
+# attempt to withdraw cacao with insufficient maturity
+########################################################################################
+# create-blocks before tx-mimir to avoid ABCI deadlock: after the preceding checks,
+# BeginBlocker may still hold the ABCI mutex; a fresh block releases it so the
+# tx-mimir broadcast can proceed without hanging.
+type: create-blocks
+count: 1
+---
+type: tx-mimir
+key: CACAOPoolDepositMaturityBlocks
+value: 2
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .CACAOPOOLDEPOSITMATURITYBLOCKS == 2
+---
+type: tx-deposit
+signer: {{ addr_maya_pig }}
+coins:
+  - amount: "10"
+    asset: "MAYA.CACAO"
+memo: "pool+"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_pig }}
+asserts:
+  - .cacao_address == "{{ addr_maya_pig }}"
+  - .deposit_amount == "10"
+  - .last_deposit_height == 10
+  - .last_withdraw_height == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - .pol.cacao_deposited == "0"
+  - .pol.cacao_withdrawn == "0"
+  - .pol.value == "0"
+  - .pol.pnl == "0"
+  - .pol.current_deposit == "0"
+  - 'all(.reserve|.[]; . == "0")'
+  - .reserve.units == "0"
+  - .reserve.value == "0"
+  - .reserve.pnl == "0"
+  - .reserve.current_deposit == "0"
+  - .providers.units == "10"
+  - .providers.value == "10"
+  - .providers.pnl == "0"
+  - .providers.pending_units == "10"
+  - .providers.total_units == "10"
+  - .providers.pool_value == "10"
+  - .providers.member_deposit == "10"
+  - .providers.real_pnl == "0"
+---
+type: tx-deposit
+signer: {{ addr_maya_pig }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:10000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_pig }}
+asserts:
+  - .cacao_address == "{{ addr_maya_pig }}"
+  - .deposit_amount == "10" # no change
+  - .last_deposit_height == 10 # no change
+  - .last_withdraw_height == 0
+#
+# *** The following check doesn't work in Maya (in contrast with TC)
+#     Refund behavior of failed MsgDeposit depends on deposit amount:
+#       - Non-zero deposits: generates refund with error reason (common case)
+#       - Zero deposits: no refund created  - error won't appear in block
+#
+# - >
+#   select(.txs[].result.log | contains("deposit reaches maturity in 1 blocks"))
+# 
+# in TC the block txs log looks like this (it contains the error):
+# "txs": [
+#   {
+#     "hash": "41C16ABDBA96DDFB5EDC86BF088319B8FFD36C4683649D42995069C893220E50",
+#     "result": {
+#       "code": 99,
+#       "log": "failed to execute message; message index: 0: deposit reaches maturity in 1 blocks: internal error",
+#
+# in Maya it looks like this (it DOES NOT contain the error):
+#  "txs": [
+#     {
+#       "hash": "5A272C7CF80B7BCDEA011434B2B1D2E9F2C3D67F9593C4FEE9C8B31D7B9FAD6F",
+#       "result": {
+#         "code": 0,
+#         "data": "\n\u0013\n\u0011/types.MsgDeposit",
+#         "log": "[{\"events\":[{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"1800000000cacao\"},{\"key\":\"receiver\",\"value\":\"tmaya1577sz8j7xnthm3cl3vgfvmdmkrp7dqrhfj6dsg\"},{\"key\":\"amount\",\"value\":
+#
+# zero amount -> no refund -> no reason/error in block
+#
+#  - select(.txs[0].result.log | contains("deposit reaches maturity in 1 blocks"))
+---
+########################################################################################
+# withdraw after maturity
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_pig }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:10000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_pig }}
+asserts:
+  - .cacao_address == "{{ addr_maya_pig }}"
+  - .value == "0"
+  - .withdraw_amount == "10"
+  - .deposit_amount == "10" # no change
+  - .last_deposit_height == 10 # no change
+  - .last_withdraw_height == 12
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - 'all(.pol|.[]; . == "0")'
+  - .pol.cacao_deposited == "0"
+  - .pol.cacao_withdrawn == "0"
+  - .pol.value == "0"
+  - .pol.pnl == "0"
+  - .pol.current_deposit == "0"
+  - 'all(.reserve|.[]; . == "0")'
+  - 'all(.providers|.[]; . == "0")'
+---
+########################################################################################
+# deposit cacao again
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${DEPOSIT_FOX_CACAO=667700000000}" # 6,667 CACAO
+    asset: "MAYA.CACAO"
+memo: "pool+"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .deposit_amount|tonumber == 2 * ${DEPOSIT_FOX_CACAO}
+  - .withdraw_amount|tonumber == ${DEPOSIT_FOX_CACAO}
+  - .pnl == "0"
+---
+########################################################################################
+# check cacaopool after re-deposit — no rewards yet, aggregates reflect net position
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - .providers.units == "${DEPOSIT_FOX_CACAO}"
+  - .providers.total_units == "${DEPOSIT_FOX_CACAO}"
+  - .providers.pool_value == "${DEPOSIT_FOX_CACAO}"
+  - .providers.pnl == "0"
+  - .providers.member_deposit == "${DEPOSIT_FOX_CACAO}"
+  - .providers.real_pnl == "0"
+---
+########################################################################################
+# make swap to generate rewards
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_pig }}
+coins:
+  - amount: "100000000000"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount|tonumber == ${BALANCE_FOX_CACAO=1820300000000}
+---
+########################################################################################
+# check cacaopool after rewards — demonstrates pnl vs real_pnl divergence
+# pool-level pnl is zero because CacaoDeposited includes the reward (inflating cost basis)
+# real_pnl correctly shows profit by computing from individual provider records
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - .providers.units == "${DEPOSIT_FOX_CACAO}"
+  - .providers.total_units == "${DEPOSIT_FOX_CACAO}"
+  - .providers.pool_value|tonumber == ${DEPOSIT_FOX_CACAO} + ${PNL=4950000}
+  - .providers.value|tonumber == ${DEPOSIT_FOX_CACAO} + ${PNL}
+  - .providers.pnl == "0" # pool-level PnL: value - CurrentDeposit = 0, because reward inflates CacaoDeposited
+  - .providers.real_pnl == "${PNL}" # member-level PnL: correctly reflects actual profit
+  - .providers.member_deposit == "${DEPOSIT_FOX_CACAO}"
+---
+########################################################################################
+# withdraw cacao with affiliate -> there was profit -> affiliate gets some fees
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:10000:{{ addr_maya_cat }}:5000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacao_provider/{{ addr_maya_fox }}
+asserts:
+  - .pnl|tonumber == ${PNL=4950000}
+  - .deposit_amount|tonumber == 2 * ${DEPOSIT_FOX_CACAO}
+  - .withdraw_amount|tonumber == 2 * ${DEPOSIT_FOX_CACAO} + ${PNL}
+  - ${WITHDRAW_YIELD=2475009} == (${PNL} * (${DEPOSIT_FOX_CACAO} + ${PNL}) / (2 * ${DEPOSIT_FOX_CACAO} + ${PNL}) + 0.5 | floor) # jq float math; round-half-up to mirror GetSafeShare's RoundInt (cosmos.Dec)
+  - ${AFFILIATE_FEE=1237504} == (${WITHDRAW_YIELD}/2 | floor) # 50% affiliate fee is taken from withdraw yield, rounded down
+---
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_fox }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount|tonumber == ${BALANCE_FOX_CACAO} + ${DEPOSIT_FOX_CACAO} + ${PNL} - ${AFFILIATE_FEE} - ${TX_FEE} # receives full PnL minus affiliate fee
+---
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_cat }}
+asserts:
+  - .result[0].denom == "cacao"
+  - .result[0].amount|tonumber == ${INITIAL_CAT_CACAO} + ${AFFILIATE_FEE} # received affiliate fee
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/cacao_pool
+asserts:
+  - .name == "cacao_pool"
+  - .address == "{{ addr_module_cacao_pool }}"
+  - .coins | length == 0 # 100% withdrawn
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - .pol.cacao_deposited == "0"
+  - .pol.cacao_withdrawn == "0"
+  - .pol.value == "0"
+  - .pol.pnl == "0"
+  - .pol.current_deposit == "0"
+  - 'all(.reserve|.[]; . == "0")'
+  - .providers.units == "0"
+  - .providers.pending_units == "0"
+  - .providers.pending_cacao == "0"
+  - .providers.value == "0"
+  - .providers.pnl == "0"
+  - .providers.current_deposit == "0"
+  - .providers.total_units == "0"
+  - .providers.pool_value == "0"
+  - .providers.member_deposit|tonumber == 0 - ${PNL}
+  - .providers.real_pnl == "${PNL}"
+---
+########################################################################################
+# multi-provider: fox and cat deposit simultaneously, verify iterator aggregation
+########################################################################################
+# create-blocks before tx-deposit to avoid ABCI deadlock (see previous instance above)
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${DEPOSIT_FOX2=500000000000}" # 5,000 CACAO
+    asset: "MAYA.CACAO"
+memo: "pool+"
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "${DEPOSIT_CAT=300000000000}" # 3,000 CACAO
+    asset: "MAYA.CACAO"
+memo: "pool+"
+---
+type: create-blocks
+count: 3 # ensure both fox and cat pass maturity (2 blocks)
+---
+########################################################################################
+# check cacaopool aggregates with two active providers
+# member_deposit reflects fox's historical PnL (withdrew more than deposited previously)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - .providers.units|tonumber == ${DEPOSIT_FOX2} + ${DEPOSIT_CAT}
+  - .providers.total_units|tonumber == ${DEPOSIT_FOX2} + ${DEPOSIT_CAT}
+  - .providers.pool_value|tonumber == ${DEPOSIT_FOX2} + ${DEPOSIT_CAT}
+  - .providers.pnl == "0"
+  - .providers.real_pnl == "${PNL}" # fox's historical PnL persists in aggregate
+  - .providers.member_deposit|tonumber == ${DEPOSIT_FOX2} + ${DEPOSIT_CAT} - ${PNL}
+---
+########################################################################################
+# fox withdraws 100% — verify aggregates with one provider remaining
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:10000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - .providers.units == "${DEPOSIT_CAT}"
+  - .providers.total_units == "${DEPOSIT_CAT}"
+  - .providers.pool_value == "${DEPOSIT_CAT}"
+  - .providers.pnl == "0"
+  - .providers.real_pnl == "${PNL}" # fox's PnL still in aggregate even after withdrawal
+  - .providers.member_deposit|tonumber == ${DEPOSIT_CAT} - ${PNL}
+---
+########################################################################################
+# cat withdraws 100% — both providers out, pool empty
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "0"
+    asset: "MAYA.CACAO"
+memo: "pool-:10000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/cacaopool
+asserts:
+  - .providers.units == "0"
+  - .providers.total_units == "0"
+  - .providers.pool_value == "0"
+  - .providers.pnl == "0"
+  - .providers.real_pnl == "${PNL}"
+  - .providers.member_deposit|tonumber == 0 - ${PNL}

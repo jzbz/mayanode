@@ -1,0 +1,188 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 1
+---
+########################################################################################
+# Enable POL
+########################################################################################
+type: tx-mimir
+key: MaxSynthPerPoolDepth
+value: 5000
+signer: {{ addr_maya_dog }}
+sequence: 0
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .MAXSYNTHPERPOOLDEPTH == 5000
+---
+type: tx-mimir
+key: POLMaxNetworkDeposit
+value: 100000000000
+signer: {{ addr_maya_dog }}
+sequence: 1
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .POLMAXNETWORKDEPOSIT == 100000000000
+---
+type: tx-mimir
+key: POLSynthUtilization
+value: 2500
+signer: {{ addr_maya_dog }}
+sequence: 2
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .POLSYNTHUTILIZATION == 2500
+---
+type: tx-mimir
+key: POLMaxPoolMovement
+value: 500000 # 50%
+signer: {{ addr_maya_dog }}
+sequence: 3
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .POLMAXPOOLMOVEMENT == 500000
+---
+type: tx-mimir
+key: POLBuffer
+value: 500
+signer: {{ addr_maya_dog }}
+sequence: 4
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .POLBUFFER == 500
+---
+type: tx-mimir
+key: POL-BTC-BTC
+value: 1
+signer: {{ addr_maya_dog }}
+sequence: 5
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .["POL-BTC-BTC"] == 1
+---
+########################################################################################
+# Mint Synth to Trigger POL Add
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "=:BTC/BTC"
+---
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "70000000000"
+    asset: "cacao"
+memo: "=:BTC/BTC"
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pol
+asserts:
+    - .current_deposit|tonumber == 61688742775
+    - .cacao_deposited|tonumber == 61688742775
+---
+########################################################################################
+# Ensure Max Deposit is Respected
+########################################################################################
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pol
+asserts:
+    - .current_deposit|tonumber == 97066441608
+    - .cacao_deposited|tonumber == 97066441608
+    - .cacao_withdrawn|tonumber == 0
+---
+########################################################################################
+# Burn Synth to Trigger Withdraw
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "4999933"
+    asset: "btc/btc"
+memo: "=:MAYA.CACAO"
+---
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "2448928"
+    asset: "btc/btc"
+memo: "=:MAYA.CACAO"
+---
+type: tx-mimir
+key: POLMaxPoolMovement
+value: 1 # 0.0001%
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pol
+asserts:
+  - .current_deposit|tonumber == 97104807360
+  - .cacao_deposited|tonumber == 97104807360
+# TODO: Currently we don't have the logic to trigger this, we need to implement TC MR !2843
+# in the meantime we will leave this as 0
+  - .cacao_withdrawn|tonumber == 0
+---
+type: tx-mimir
+key: POLMaxPoolMovement
+value: 500000 # 50%
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pol
+asserts:
+  - .current_deposit|tonumber == 118708594447
+  - .cacao_deposited|tonumber == 118708594447
+# TODO: Currently we don't have the logic to trigger this, we need to implement TC MR !2843
+# in the meantime we will leave this as 0
+  - .cacao_withdrawn|tonumber == 0

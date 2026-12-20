@@ -1,0 +1,486 @@
+{{ template "default-state.yaml" }}
+---
+# Override state: set store_version to 128 and populate all 19 pools that existed
+# as Available at block 14,945,597 (the start of the v127 double-fee bug window).
+# The four main pools (BTC, ETH, ZEC, RUNE) have non-zero initial balances;
+# the remaining 15 carry zero balances so they still exist for SetPool to succeed.
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "20000000000000000"
+              denom: cacao
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "5000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "128"
+      node_accounts:
+        - active_block_height: "0"
+          ip_address: 1.1.1.1
+          node_address: {{ addr_maya_dog }}
+          bond_address: {{ addr_maya_dog }}
+          bond: "5000000000000"
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          signer_membership: []
+          status: Active
+          validator_cons_pub_key: tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3
+          version: "1.128.0"
+          requested_to_leave: false
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "0"
+          providers:
+            - bond_address: {{ addr_maya_dog }}
+              bonded: true
+              reward: "0"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - BTC
+            - ETH
+            - ZEC
+            - THOR
+            - ARB
+            - DASH
+            - KUJI
+            - XRD
+          coins: []
+          inbound_tx_count: "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_dog }}
+          status: ActiveVault
+          type: AsgardVault
+      pools:
+        # ── 4 main pools with initial CACAO balances ─────────────────────────
+        - asset: BTC.BTC
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "${BTC_CACAO_INIT=400000000000000}"
+          balance_asset: "0"
+          LP_units: "${BTC_CACAO_INIT=400000000000000}"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ETH.ETH
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "${ETH_CACAO_INIT=200000000000000}"
+          balance_asset: "0"
+          LP_units: "${ETH_CACAO_INIT=200000000000000}"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ZEC.ZEC
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "${ZEC_CACAO_INIT=200000000000000}"
+          balance_asset: "0"
+          LP_units: "${ZEC_CACAO_INIT=200000000000000}"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: THOR.RUNE
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "${RUNE_CACAO_INIT=100000000000000}"
+          balance_asset: "0"
+          LP_units: "${RUNE_CACAO_INIT=100000000000000}"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        # ── 15 remaining pools with zero balances ────────────────────────────
+        - asset: ARB.ETH
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ARB.GLD-0XAFD091F140C21770F4E5D53D26B2859AE97555AA
+          status: Available
+          status_since: "0"
+          decimals: "18"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ARB.LEO-0X93864D81175095DD93360FFA2A529B8642F76A6E
+          status: Available
+          status_since: "0"
+          decimals: "18"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ARB.USDC-0XAF88D065E77C8CC2239327C5EDB3A432268E5831
+          status: Available
+          status_since: "0"
+          decimals: "6"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ARB.USDT-0XFD086BC7CD5C481DCC9C85EBE478A1C0B69FCBB9
+          status: Available
+          status_since: "0"
+          decimals: "6"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ARB.WBTC-0X2F2A2543B76A4166549F7AAB2E75BEF0AEFC5B0F
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ARB.WSTETH-0X5979D7B546E38E414F7E9822514BE443A4800529
+          status: Available
+          status_since: "0"
+          decimals: "18"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ARB.YUM-0X9F41B34F42058A7B74672055A5FAE22C4B113FD1
+          status: Available
+          status_since: "0"
+          decimals: "18"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: DASH.DASH
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ETH.MOCA-0X53312F85BBA24C8CB99CFFC13BF82420157230D3
+          status: Available
+          status_since: "0"
+          decimals: "18"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48
+          status: Available
+          status_since: "0"
+          decimals: "6"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7
+          status: Available
+          status_since: "0"
+          decimals: "6"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: ETH.WSTETH-0X7F39C581F595B53C5CB19BD0B3F8DA6C935E2CA0
+          status: Available
+          status_since: "0"
+          decimals: "18"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: KUJI.KUJI
+          status: Available
+          status_since: "0"
+          decimals: "6"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: XRD.XRD
+          status: Available
+          status_since: "0"
+          decimals: "18"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+      liquidity_providers:
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "${BTC_CACAO_INIT=400000000000000}"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "${BTC_CACAO_INIT=400000000000000}"
+        - asset: "ETH.ETH"
+          cacao_address: {{ addr_maya_fox }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "${ETH_CACAO_INIT=200000000000000}"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_fox }}
+              units: "${ETH_CACAO_INIT=200000000000000}"
+        - asset: "ZEC.ZEC"
+          cacao_address: {{ addr_maya_cat }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "${ZEC_CACAO_INIT=200000000000000}"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "${ZEC_CACAO_INIT=200000000000000}"
+        - asset: "THOR.RUNE"
+          cacao_address: {{ addr_maya_cat }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "${RUNE_CACAO_INIT=100000000000000}"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "${RUNE_CACAO_INIT=100000000000000}"
+---
+type: create-blocks
+count: 1
+---
+# ── Before migration: verify initial state ───────────────────────────────────
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_pig }}
+asserts:
+  # pig has no initial CACAO balance; all withdrawals-compensation will come from Reserve
+  - .result | length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/reserve
+asserts:
+  - .coins[0].amount|tonumber == ${RESERVE_INIT=20000000000000000}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/asgard
+asserts:
+  - .coins[0].amount|tonumber == ${ASGARD_INIT=5000000000000000}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC
+asserts:
+  - .balance_cacao|tonumber == ${BTC_CACAO_INIT=400000000000000}
+  - .LP_units|tonumber == ${BTC_CACAO_INIT=400000000000000}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ZEC.ZEC
+asserts:
+  - .balance_cacao|tonumber == ${ZEC_CACAO_INIT=200000000000000}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.ETH
+asserts:
+  - .balance_cacao|tonumber == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC/liquidity_providers
+asserts:
+  - .|length == 1
+  - .[0].units == "${BTC_LP_UNITS=400000000000000}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ETH.ETH/liquidity_providers
+asserts:
+  - .|length == 1
+  - .[0].units == "${ETH_LP_UNITS=200000000000000}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ZEC.ZEC/liquidity_providers
+asserts:
+  - .|length == 1
+  - .[0].units == "${ZEC_LP_UNITS=200000000000000}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/THOR.RUNE/liquidity_providers
+asserts:
+  - .|length == 1
+  - .[0].units == "${RUNE_LP_UNITS=100000000000000}"
+---
+# ── Trigger v129 migration ────────────────────────────────────────────────────
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.129.0"
+---
+type: create-blocks
+count: 2
+---
+# ── After migration: verify CACAO injected proportionally into each pool ──────
+#
+# Migration math (fee-volume-based, from Midgard bug-window earnings):
+#   totalExcess          = 10,500,000,000,000,000  (1,050,000 CACAO; capped below raw delta
+#                          of ~1,079,766 CACAO because Reserve balance at migration time is
+#                          insufficient to cover the full raw delta; see code comment)
+#   totalAllFeesInWindow = 11,380,432,285,163,155  (sum of all 19 pool fees during bug window)
+#   poolShare = feesInBugWindow * totalExcess / totalAllFeesInWindow
+#
+# Expected amounts added per pool:
+#   BTC.BTC   (+2,134,957,105,151,939) — 20.3% share
+#   ETH.ETH   (+1,753,219,926,503,462) — 16.7% share
+#   ZEC.ZEC   (+2,849,892,819,973,221) — 27.1% share
+#   THOR.RUNE   (+699,714,565,940,879) —  6.7% share
+#   ARB.ETH   (+102,775,791,099,047)   —  1.0% share (was zero)
+# Total transferred: 10,499,999,999,999,988 (≈totalExcess, 12 units rounding)
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/reserve
+asserts:
+  # Reserve decreases by the full pool injection total, plus gas from tx-version (+2_000_000_000),
+  # plus the 1,000 CACAO test payout to pig from migrateStoreV129CompensateWithdrawnLPs.
+  - .coins[0].amount|tonumber == ${RESERVE_AFTER=9490002000000012}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/asgard
+asserts:
+  # Asgard increases by the full migration total
+  - .coins[0].amount|tonumber == ${ASGARD_AFTER=15499999999999988}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC
+asserts:
+  # balance_cacao = initial(400_000_000_000_000) + migration(2_134_957_105_151_939)
+  - .balance_cacao|tonumber == ${BTC_AFTER=2534957105151939}
+  # LP units are unchanged — only pool balance increased
+  - .LP_units|tonumber == ${BTC_CACAO_INIT=400000000000000}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ETH.ETH
+asserts:
+  # balance_cacao = initial(200_000_000_000_000) + migration(1_753_219_926_503_462)
+  - .balance_cacao|tonumber == ${ETH_AFTER=1953219926503462}
+  - .LP_units|tonumber == ${ETH_CACAO_INIT=200000000000000}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ZEC.ZEC
+asserts:
+  # balance_cacao = initial(200_000_000_000_000) + migration(2_849_892_819_973_221)
+  - .balance_cacao|tonumber == ${ZEC_AFTER=3049892819973221}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/THOR.RUNE
+asserts:
+  # balance_cacao = initial(100_000_000_000_000) + migration(699_714_565_940_879)
+  - .balance_cacao|tonumber == ${RUNE_AFTER=799714565940879}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.ETH
+asserts:
+  # Was zero, now receives its proportional share (1.0% of total excess)
+  - .balance_cacao|tonumber == ${ARBETH_AFTER=102775791099047}
+---
+# ── After migration: verify LP units are unchanged ───────────────────────────
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC/liquidity_providers
+asserts:
+  - .|length == 1
+  - .[0].units == "${BTC_LP_UNITS}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ETH.ETH/liquidity_providers
+asserts:
+  - .|length == 1
+  - .[0].units == "${ETH_LP_UNITS}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ZEC.ZEC/liquidity_providers
+asserts:
+  - .|length == 1
+  - .[0].units == "${ZEC_LP_UNITS}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/THOR.RUNE/liquidity_providers
+asserts:
+  - .|length == 1
+  - .[0].units == "${RUNE_LP_UNITS}"
+---
+# ── After migration: verify pig received the withdrawn-LP compensation ────────
+type: check
+endpoint: http://localhost:1317/bank/balances/{{ addr_maya_pig }}
+asserts:
+  # migrateStoreV129CompensateWithdrawnLPs (regtest) sends 1,000 CACAO to pig.
+  - .result[0].denom == "cacao"
+  - .result[0].amount|tonumber == ${PIG_COMPENSATION=10000000000000}

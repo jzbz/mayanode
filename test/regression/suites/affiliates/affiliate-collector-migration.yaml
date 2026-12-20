@@ -1,0 +1,137 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-big-pool-state.yaml" }}
+---
+# Exercise the real 1.135 BeginBlock migration with owner and named claims.
+# Recorded claims total 105000000000 base units; Reserve covers the 15000000000 shortfall.
+type: state
+genesis:
+  app_state:
+    mayachain:
+      store_version: "134"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.135.0"
+      mimirs:
+        - key: MAYANAMEGRACEPERIODBLOCKS
+          value: "5"
+      mayanames:
+        - name: solo
+          expire_block_height: "2"
+          owner: "{{ addr_maya_dog }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: BTC
+              address: {{ addr_btc_dog }}
+        - name: few
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: BTC
+              address: {{ addr_btc_cat }}
+        - name: tan
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "ETH.ETH"
+          aliases:
+            - chain: ETH
+              address: {{ addr_eth_cat }}
+      affiliate_collectors:
+        - owner_address: {{ addr_maya_dog }}
+          cacao_amount: "10000000000"
+        - owner_address: {{ addr_maya_cat }}
+          cacao_amount: "20000000000"
+        - owner_address: {{ addr_maya_fox }}
+          cacao_amount: "30000000000"
+        - owner_address: {{ addr_module_reserve }}
+          cacao_amount: "40000000000"
+        - name: solo
+          cacao_amount: "5000000000"
+      affiliate_collector_module: "90000000000"
+---
+# The bootstrap block initializes managers; the upgrade runs on the next block.
+# Allow the deliberate pre-migration shortfall only during bootstrap.
+type: create-blocks
+count: 1
+skip_invariants: true
+---
+type: create-blocks
+count: 1
+---
+# The sole name inherits its owner's claim in addition to an existing named claim.
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/solo
+asserts:
+  - .owner == "{{ addr_maya_dog }}"
+  - .affiliate_collector_cacao == "15000000000"
+  - .expire_block_height == 2
+  - .preferred_asset == "BTC.BTC"
+---
+# Multiple-name and unnamed owners receive their full claim in native CACAO.
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - .balances[] | select(.denom == "cacao") | .amount == "2500020000000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[] | select(.denom == "cacao") | .amount == "2500030000000000"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .affiliate_collector_cacao == "0"
+  - .preferred_asset == "BTC.BTC"
+  - .aliases[0].address == "{{ addr_btc_cat }}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/tan
+asserts:
+  - .owner == "{{ addr_maya_cat }}"
+  - .affiliate_collector_cacao == "0"
+  - .preferred_asset == "ETH.ETH"
+  - .aliases[0].address == "{{ addr_eth_cat }}"
+---
+# The module-owned legacy claim goes to Reserve; only the sole named claim remains.
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/affiliate_collector
+asserts:
+  - .coins[] | select(.denom == "cacao") | .amount == "15000000000"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false
+---
+# Later blocks do not rerun payouts; the named claim survives expiry and grace.
+type: create-blocks
+count: 7
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/solo
+asserts:
+  - .owner == null
+  - .affiliate_collector_cacao == "15000000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - .balances[] | select(.denom == "cacao") | .amount == "2500020000000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[] | select(.denom == "cacao") | .amount == "2500030000000000"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/affiliate_collector
+asserts:
+  - .coins[] | select(.denom == "cacao") | .amount == "15000000000"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/invariant/affiliate_collector
+asserts:
+  - .broken == false

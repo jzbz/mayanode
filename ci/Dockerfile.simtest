@@ -1,0 +1,38 @@
+
+# Base image for running thornode.
+FROM registry.gitlab.com/mayachain/mayanode:builder-v9@sha256:7ce6f582a545c1606899543fa66c15424c093b0a1f314fe4def0684cda2fef32
+
+ENV GOBIN=/go/bin
+ENV GOPATH=/go
+# Static library linking - libraries compiled into binary
+ENV CGO_ENABLED=1
+ENV CGO_LDFLAGS="-static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition /usr/lib/libzec.a /usr/lib/libradix_engine_toolkit_uniffi.a -lm -ldl -lpthread"
+ENV ZEC_LIB=/usr/lib/libzec.a
+ENV GOOS=linux
+
+RUN mkdir /simtest
+
+WORKDIR /app
+# Copy static libraries for build (sim variant for ZEC)
+COPY ./lib/libradix_engine_toolkit_uniffi.a /usr/lib/
+COPY ./lib/sim/libzec.a /usr/lib/libzec.a
+
+# tss-lib-private is a private repo; skip proxy.golang.org/sumdb and resolve it
+# via the git insteadOf below, redirecting to the mayachain mirror.
+ENV GOPRIVATE=gitlab.com/thorchain/tss/tss-lib-private.git
+
+# Note the use of musl-gcc here. See the comments above.
+COPY go.mod go.sum ./
+COPY chain/xrd/radix-engine-toolkit-go ./chain/xrd/radix-engine-toolkit-go
+# Mount CI_JOB_TOKEN as a BuildKit secret to authenticate the private fetch.
+# required=false keeps local `make` builds working when CI_JOB_TOKEN is unset.
+RUN --mount=type=secret,id=ci_job_token,required=false \
+    if [ -s /run/secrets/ci_job_token ]; then \
+      git config --global url."https://gitlab-ci-token:$(cat /run/secrets/ci_job_token)@gitlab.com/mayachain/tss/tss-lib-private".insteadOf "https://gitlab.com/thorchain/tss/tss-lib-private"; \
+    fi && \
+    go mod download && \
+    rm -f /root/.gitconfig
+
+COPY . .
+
+RUN --mount=type=cache,target=/root/.cache/go-build make _build-test-simulation

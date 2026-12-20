@@ -1,0 +1,43 @@
+FROM golang:1.24.4
+
+# hadolint ignore=DL3008,DL4006
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+    xz-utils sudo python3-pip jq \
+    && rm -rf /var/cache/apt/lists \
+    && go install mvdan.cc/gofumpt@v0.5.0
+
+ENV GOBIN=/go/bin
+ENV GOPATH=/go
+# Static library linking - libraries compiled into binary
+ENV CGO_ENABLED=1
+ENV CGO_LDFLAGS="-static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition /usr/lib/libzec.a /usr/lib/libradix_engine_toolkit_uniffi.a -lm -ldl -lpthread"
+ENV GOOS=linux
+
+# Copy static libraries for build
+COPY ./lib/libradix_engine_toolkit_uniffi.a /usr/lib/
+COPY ./lib/libzec.a /usr/lib/
+
+RUN mkdir /regtest
+
+# tss-lib-private is a private repo; skip proxy.golang.org/sumdb and resolve it
+# via the git insteadOf below, redirecting to the mayachain mirror.
+ENV GOPRIVATE=gitlab.com/thorchain/tss/tss-lib-private.git
+
+WORKDIR /app
+COPY go.mod go.sum ./
+COPY chain/xrd/radix-engine-toolkit-go ./chain/xrd/radix-engine-toolkit-go
+# Mount CI_JOB_TOKEN as a BuildKit secret to authenticate the private fetch.
+# required=false keeps local `make` builds working when CI_JOB_TOKEN is unset.
+RUN --mount=type=secret,id=ci_job_token,required=false \
+    if [ -s /run/secrets/ci_job_token ]; then \
+      git config --global url."https://gitlab-ci-token:$(cat /run/secrets/ci_job_token)@gitlab.com/mayachain/tss/tss-lib-private".insteadOf "https://gitlab.com/thorchain/tss/tss-lib-private"; \
+    fi && \
+    go mod download && \
+    rm -f /root/.gitconfig
+
+COPY . .
+
+ARG COMMIT=unknown
+
+RUN --mount=type=cache,target=/root/.cache/go-build make _build-test-regression

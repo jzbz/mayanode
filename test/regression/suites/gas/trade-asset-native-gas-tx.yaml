@@ -1,0 +1,180 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-maya-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: tx-mimir
+key: TradeAccountsEnabled
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+# save cat cacao balance
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - .balances[]|select(.denom=="cacao")|.amount|tonumber == ${CAT_BAL=2500000000000000}
+---
+########################################################################################
+# verify fox cacao balance is zero
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - '[.balances[]|select(.denom=="cacao")]|length == 0' # no cacao
+---
+########################################################################################
+# deposit btc
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "10000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "trade+:{{ addr_maya_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/trade/unit/BTC~BTC
+asserts:
+  - .asset == "BTC~BTC"
+  - .units|tonumber == 10000000
+  - .depth|tonumber == 10000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/trade/account/{{ addr_maya_fox }}
+asserts:
+  - .|length == 1
+  - .[0].asset == "BTC~BTC"
+  - .[0].units|tonumber == 10000000
+  - .[0].owner == "{{ addr_maya_fox }}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .txs|length == 1
+  - '[.txs[0].result.events[]|select(.type == "trade_account_deposit")]|length == 1'
+  - .txs[0].result.events[]|select(.type == "trade_account_deposit")|.asset == "BTC~BTC"
+  - .txs[0].result.events[]|select(.type == "trade_account_deposit")|.amount == "10000000"
+  - .txs[0].result.events[]|select(.type == "trade_account_deposit")|.cacao_address == "{{ addr_maya_fox }}"
+  - .txs[0].result.events[]|select(.type == "trade_account_deposit")|.asset_address == "{{ addr_btc_fox }}"
+---
+########################################################################################
+# swap trade asset BTC~BTC to cacao - pay fee in BTC~BTC
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${SWAP_AMT=1000000}"
+    asset: "BTC~BTC"
+memo: "=:c:{{ addr_maya_cat }}"
+---
+type: create-blocks
+count: 1
+---
+# verify cat cacao balance
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - .balances[]|select(.denom=="cacao")|.amount|tonumber == ${CAT_BAL} + 19997800179 # previous balance + swap result (emit=19997800179) - outbound fee
+  - .balances[]|select(.denom=="cacao")|.amount|tonumber == ${CAT_BAL} + 19997800179 # previous balance + swap result (emit=19997800179) - outbound fee
+---
+# verify fox cacao balance is zero
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - '[.balances[]|select(.denom=="cacao")]|length == 0' # no cacao
+---
+# verify reserve & maya_fund cacao balance
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - ${GAS=2000000000}
+  - ${GAS_LOWER=1980000000} == ${GAS} * 99 / 100   # 1% precision
+  - ${GAS_UPPER=2020000000} == ${GAS} * 101 / 100 # 1% precision
+# Verify the fee-swap result is ~the expected 0.2 CACAO fee, and capture the actual amount
+  - (.txs[0].result.events | map(select(.type == "swap" and .memo == "")) | .[0].emit_asset | split(" ")[0] | tonumber) >= ${GAS_LOWER}
+  - (.txs[0].result.events | map(select(.type == "swap" and .memo == "")) | .[0].emit_asset | split(" ")[0] | tonumber) <= ${GAS_UPPER}
+# V127+: 89% reserve, 10% maya fund, 1% maya auto buyer
+# Verify that a coin_received event exists for the 89% fee distribution to the Reserve
+  - '.txs[0].result.events | map(select(.type == "coin_received" and .receiver == "{{ addr_module_reserve }}" and (.amount | sub("cacao$";"") | tonumber) >= ${GAS_LOWER} * 0.89 and (.amount | sub("cacao$";"") | tonumber) <= ${GAS_UPPER} * 0.89)) | length == 1'
+# Verify that a coin_received event exists for the 10% fee distribution to the Maya Fund
+  - '.txs[0].result.events | map(select(.type == "coin_received" and .receiver == "{{ addr_module_maya_fund }}" and (.amount | sub("cacao$";"") | tonumber) >= ${GAS_LOWER} * 0.1 and (.amount | sub("cacao$";"") | tonumber) <= ${GAS_UPPER} * 0.1)) | length == 1'
+# Verify that a coin_received event exists for the 1% fee distribution to the Maya Auto Buyer
+  - '.txs[0].result.events | map(select(.type == "coin_received" and .receiver == "{{ addr_module_maya_auto_buyer }}" and (.amount | sub("cacao$";"") | tonumber) >= ${GAS_LOWER} * 0.01 and (.amount | sub("cacao$";"") | tonumber) <= ${GAS_UPPER} * 0.01)) | length == 1'
+---
+########################################################################################
+# Verify trade asset native gas works with asset-heavy pools
+########################################################################################
+# Add liquidity to make BTC pool asset-heavy
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: BTC
+      from_address: {{ addr_btc_dog }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "10000000000000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "+:BTC.BTC:{{ addr_maya_dog }}"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+# Advance block so the observer sequence updates before the rune leg arrives
+type: create-blocks
+count: 1
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 3 }}"
+      chain: MAYA
+      from_address: {{ addr_maya_dog }}
+      to_address: {{ addr_maya_dog }}
+      coins:
+        - amount: "1000000000"  # 1,000 CACAO
+          asset: "MAYA.CACAO"
+          decimals: 10
+      gas:
+        - amount: "200000000"
+          asset: "MAYA.CACAO"
+      memo: "+:BTC.BTC:{{ addr_btc_dog }}"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# Check updated pool balances (asset-heavy)
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC
+asserts:
+  - (.balance_asset|tonumber) > (.balance_cacao|tonumber)  # Confirm asset > cacao

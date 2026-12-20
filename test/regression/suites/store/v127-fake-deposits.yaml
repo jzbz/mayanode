@@ -1,0 +1,319 @@
+type: env
+key: TEST_CASE
+value: "FakeDeposits"
+---
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "126"
+      network_fees:
+        - chain: ETH
+          transaction_fee_rate: "225000000000"
+          transaction_size: "21000"
+        - chain: ZEC
+          transaction_fee_rate: "1"
+          transaction_size: "50000"
+        - chain: DASH
+          transaction_fee_rate: "1"
+          transaction_size: "50000"
+        - chain: ARB
+          transaction_fee_rate: "225000000000"
+          transaction_size: "21000"
+        - chain: KUJI
+          transaction_fee_rate: "1"
+          transaction_size: "50000"
+      pools:
+        - LP_units: "10000000000000"
+          asset: ETH.ETH
+          balance_asset: "1000000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+        - LP_units: "10000000000000"
+          asset: ZEC.ZEC
+          balance_asset: "1000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+        - LP_units: "10000000000000"
+          asset: ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7
+          balance_asset: "100000000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+        - LP_units: "10000000000000"
+          asset: DASH.DASH
+          balance_asset: "1000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+        - LP_units: "10000000000000"
+          asset: ARB.ETH
+          balance_asset: "1000000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+        - LP_units: "10000000000000"
+          asset: KUJI.KUJI
+          balance_asset: "1000000000"
+          balance_cacao: "10000000000000"
+          decimals: "6"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+        - LP_units: "10000000000000"
+          asset: KUJI.USK
+          balance_asset: "1000000000"
+          balance_cacao: "10000000000000"
+          decimals: "6"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+      liquidity_providers:
+        - asset: "ETH.ETH"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_eth_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+        - asset: "ZEC.ZEC"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_zec_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+        - asset: "ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_eth_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "100000000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+        - asset: "DASH.DASH"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_dash_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+        - asset: "ARB.ETH"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_arb_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+        - asset: "KUJI.KUJI"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_kuji_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+        - asset: "KUJI.USK"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_kuji_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ETH
+            - ZEC
+            - DASH
+            - ARB
+            - KUJI
+          coins:
+            - amount: "${VAULT_ETH_BALANCE=1000000000000000}"
+              asset: ETH.ETH
+              decimals: "8"
+            - amount: "${VAULT_ZEC_BALANCE=1000000000000000}"
+              asset: ZEC.ZEC
+              decimals: "8"
+            - amount: "${VAULT_USDT_BALANCE=100000000000000000}"
+              asset: ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7
+              decimals: "8"
+            - amount: "${VAULT_DASH_BALANCE=1000000000000000}"
+              asset: DASH.DASH
+              decimals: "8"
+            - amount: "${VAULT_ARB_ETH_BALANCE=1000000000000000}"
+              asset: ARB.ETH
+              decimals: "8"
+            - amount: "${VAULT_KUJI_BALANCE=1000000000000000}"
+              asset: KUJI.KUJI
+              decimals: "6"
+            - amount: "${VAULT_USK_BALANCE=1000000000000000}"
+              asset: KUJI.USK
+              decimals: "6"
+          inbound_tx_count: "0"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          pub_key: tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          status: ActiveVault
+          type: AsgardVault
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.126.0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .|length == 1
+  - .[0].status == "ActiveVault"
+  - .[0].type == "AsgardVault"
+  - .[0].pub_key == "{{pubkey_dog}}"
+  - .[0].coins|length == 7
+  - .[0].coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == ${VAULT_ETH_BALANCE}
+  - .[0].coins[]|select(.asset=="ZEC.ZEC")|.amount|tonumber == ${VAULT_ZEC_BALANCE}
+  - .[0].coins[]|select(.asset=="ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7")|.amount|tonumber == ${VAULT_USDT_BALANCE}
+  - .[0].coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == ${VAULT_DASH_BALANCE}
+  - .[0].coins[]|select(.asset=="ARB.ETH")|.amount|tonumber == ${VAULT_ARB_ETH_BALANCE}
+  - .[0].coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${VAULT_KUJI_BALANCE}
+  - .[0].coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == ${VAULT_USK_BALANCE}
+---
+type: create-blocks
+count: 2
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.127.0"
+---
+type: create-blocks
+count: 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 7
+  - ([.[]|select(.coin.asset=="ETH.ETH")]|length) > 0
+  - ([.[]|select(.coin.asset=="ZEC.ZEC")]|length) > 0
+  - ([.[]|select(.coin.asset=="ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7")]|length) > 0
+  - ([.[]|select(.coin.asset=="DASH.DASH")]|length) > 0
+  - ([.[]|select(.coin.asset=="ARB.ETH")]|length) > 0
+  - ([.[]|select(.to_address=="0xA38805f679156391112A89d3ea0be94a27e5bC80")]|length) == 3
+  - ([.[]|select(.to_address=="t1bNTTjS2T4PsZ9PV6nPXMWYkNWkhK4pYor")]|length) == 1
+  - ([.[]|select(.to_address=="XuCStbhLFTy9euhhZPYdrQnSjGzRamu3Uk")]|length) == 1
+  - ([.[]|select(.to_address=="kujira1ce8twfde5faj732k77vpl0dpnsz9p3gyeeyppu")]|length) == 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .[]|select(.coin.asset=="ETH.ETH")|.coin.amount|tonumber == 774000000
+  - .[]|select(.coin.asset=="ZEC.ZEC")|.coin.amount|tonumber == 5000000000
+  - .[]|select(.coin.asset=="ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7")|.coin.amount|tonumber == 1000000000000
+  - .[]|select(.coin.asset=="DASH.DASH")|.coin.amount|tonumber == 21900000000
+  - .[]|select(.coin.asset=="ARB.ETH")|.coin.amount|tonumber == 215000000
+  - .[]|select(.coin.asset=="KUJI.KUJI")|.coin.amount|tonumber == 2313862000000
+  - .[]|select(.coin.asset=="KUJI.USK")|.coin.amount|tonumber == 19000000000

@@ -1,0 +1,161 @@
+type: env
+key: TEST_CASE
+value: "RefundDroppedSaver"
+---
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: arb/eth
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "124"
+      network_fees:
+        - chain: ARB
+          transaction_fee_rate: "1000"
+          transaction_size: "1000"
+      pools:
+        - asset: ARB.ETH
+          status: Available
+          balance_cacao: "1000000000000000"
+          balance_asset: "250000000000000"
+          LP_units: "1000000000000000"
+          decimals: "18"
+          synth_units: "0"
+      liquidity_providers:
+        - asset: "ARB.ETH"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "1000000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "1000000000000000"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ARB
+          coins:
+            - amount: "1000000000000000"
+              asset: ARB.ETH
+              decimals: "18"
+          inbound_tx_count: "1"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          pub_key: tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          status: ActiveVault
+          type: AsgardVault
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.124.0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 1
+  - .[0].asset == "ARB.ETH"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/asgard
+asserts:
+  - .coins[]|select(.denom == "cacao")|.amount == "10000000000000000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/tmaya1g98cy3n9mmjrpn0sxmn63lztelera37nrn4zh6
+asserts:
+  - .balances[]|select(.denom == "arb/eth")|.amount == "10000000000000000000"
+---
+# Upgrade to v125 - this should trigger the migration
+type: create-blocks
+count: 2
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.125.0"
+---
+type: create-blocks
+count: 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .header.height == 6
+---
+# make sure synth assets are not present in asgard
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_asgard }}
+asserts:
+  - .balances|length == 1
+  - .balances[]|select(.denom == "cacao")|.amount == "10000000000000000000"
+---
+# Check that outbound transaction was created for the refund
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].chain == "ARB"
+  - .[0].to_address =="0x96d376f4b24e2e498bcd84fea77b2b18fbace851"
+  - .[0].coin.asset == "ARB.ETH"
+  - .[0].coin.amount == "503156"
+  - .[0].in_hash == "796738F702405E12CB64E27E791029685BAB67FCD373A498A8BF75705B7E0748"
+---
+type: create-blocks
+count: 2
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}  
+txs:
+- tx:
+    id: "796738F702405E12CB64E27E791029685BAB67FCD373A498A8BF75705B7E0748"
+    chain: ARB
+    from_address: {{ addr_arb_dog }}
+    to_address: "0x96d376f4b24e2e498bcd84fea77b2b18fbace851"
+    coins:
+      - amount: "503156"
+        asset: "ARB.ETH"
+        decimals: 18
+    gas:
+      - amount: "162"
+        asset: "ARB.ETH"
+        decimals: 18
+    memo: "OUT:796738F702405E12CB64E27E791029685BAB67FCD373A498A8BF75705B7E0748"
+  block_height: 8
+  finalise_height: 8
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+

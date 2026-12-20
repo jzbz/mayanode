@@ -1,0 +1,190 @@
+{{ template "default-state.yaml" }}
+---
+########################################################################################
+# v130 drop of a phantom queued ADA outbound.
+#
+# Seeds a scheduled ADA REFUND outbound in the TxOut store at a PAST height (id AAAA...),
+# so it shows in /queue/outbound (queryPendingOutbound, which looks back from the current
+# height) — the same "stuck pending" position the mainnet phantom refunds sit at. Also
+# seeds its inbound voter.
+#
+# migrateStoreV130 -> dropQueuedOutbounds removes the item from the TxOut store (so it is
+# never signed/paid) and clears the voter (so it is not re-queued). The regtest
+# migrateStoreV130 calls dropQueuedOutbounds for the AAAA...AAAA test hash.
+########################################################################################
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "100000000000"
+              denom: cacao
+    mayachain:
+      store_version: "129"
+      node_accounts:
+        - active_block_height: "0"
+          ip_address: 1.1.1.1
+          node_address: {{ addr_maya_dog }}
+          bond_address: {{ addr_maya_dog }}
+          bond: "5000000000000"
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          signer_membership: []
+          status: Active
+          validator_cons_pub_key: tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3
+          version: "1.129.0"
+          requested_to_leave: false
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "0"
+          providers:
+            - bond_address: {{ addr_maya_dog }}
+              bonded: true
+              reward: "0"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ADA
+          coins:
+            - amount: "100000000000"
+              asset: MAYA.CACAO
+            - amount: "300000000"
+              asset: ADA.ADA
+          inbound_tx_count: "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_dog }}
+          status: ActiveVault
+          type: AsgardVault
+      # A phantom ADA refund stuck (unsigned) at a past height — i.e. "pending".
+      tx_outs:
+        - height: "2"
+          tx_array:
+            - chain: ADA
+              to_address: addr1z8lsky9l7g8yk695j9yjukaxeqzg5uz8vwc2gh8zn9w6p0kharptmpunqy9ttn5y2c0e4l7pqzpqtmkk8k68hhh4v5rs6zh9w5
+              vault_pub_key: {{ pubkey_dog }}
+              coin:
+                asset: ADA.ADA
+                amount: "541575740885800"
+                decimals: "6"
+              memo: "REFUND:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              max_gas:
+                - asset: ADA.ADA
+                  amount: "20000000"
+                  decimals: "6"
+              gas_rate: "732"
+              in_hash: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      observed_tx_in_voters:
+        - tx_id: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          height: "2"
+          finalised_height: "2"
+          outbound_height: "2"
+          updated_vault: true
+          tx:
+            status: "done"
+            block_height: "2"
+            signers: []
+            observed_pub_key: {{ pubkey_dog }}
+            keysign_ms: "0"
+            finalise_height: "2"
+            tx:
+              id: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              chain: "ADA"
+              from_address: addr1z8lsky9l7g8yk695j9yjukaxeqzg5uz8vwc2gh8zn9w6p0kharptmpunqy9ttn5y2c0e4l7pqzpqtmkk8k68hhh4v5rs6zh9w5
+              to_address: addr1z8lsky9l7g8yk695j9yjukaxeqzg5uz8vwc2gh8zn9w6p0kharptmpunqy9ttn5y2c0e4l7pqzpqtmkk8k68hhh4v5rs6zh9w5
+              coins:
+                - asset: "ADA.ADA"
+                  amount: "541575800000000"
+                  decimals: "6"
+              gas:
+                - asset: "ADA.ADA"
+                  amount: "20000000"
+                  decimals: "6"
+              memo: ""
+          txs:
+            - status: "done"
+              block_height: "2"
+              signers: []
+              observed_pub_key: {{ pubkey_dog }}
+              keysign_ms: "0"
+              finalise_height: "2"
+              tx:
+                id: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                chain: "ADA"
+                from_address: addr1z8lsky9l7g8yk695j9yjukaxeqzg5uz8vwc2gh8zn9w6p0kharptmpunqy9ttn5y2c0e4l7pqzpqtmkk8k68hhh4v5rs6zh9w5
+                to_address: addr1z8lsky9l7g8yk695j9yjukaxeqzg5uz8vwc2gh8zn9w6p0kharptmpunqy9ttn5y2c0e4l7pqzpqtmkk8k68hhh4v5rs6zh9w5
+                coins:
+                  - asset: "ADA.ADA"
+                    amount: "541575800000000"
+                    decimals: "6"
+                gas:
+                  - asset: "ADA.ADA"
+                    amount: "20000000"
+                    decimals: "6"
+                memo: ""
+          actions:
+            - chain: "ADA"
+              to_address: addr1z8lsky9l7g8yk695j9yjukaxeqzg5uz8vwc2gh8zn9w6p0kharptmpunqy9ttn5y2c0e4l7pqzpqtmkk8k68hhh4v5rs6zh9w5
+              vault_pub_key: {{ pubkey_dog }}
+              coin:
+                asset: ADA.ADA
+                amount: "541575740885800"
+              memo: "REFUND:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              max_gas:
+                - asset: ADA.ADA
+                  amount: "20000000"
+                  decimals: "6"
+              gas_rate: "732"
+              in_hash: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          out_txs: []
+---
+type: create-blocks
+count: 3
+---
+# Before migration: the phantom refund is in the pending outbound queue.
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - ((. // []) | map(select(.chain == "ADA")) | length) == 1
+  - ((. // []) | map(select(.chain == "ADA")) | .[0].in_hash) == "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+asserts:
+  - .actions|length == 1
+---
+# Before migration: the vault's tracked ADA is 300000000 (inflated by phantom credits).
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[0].coins|map(select(.asset=="ADA.ADA"))|.[0].amount|tonumber == 300000000
+---
+# Trigger the v130 store migration.
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.130.0"
+---
+type: create-blocks
+count: 3
+---
+# After migration: the phantom ADA outbound is gone from the queue and the voter's
+# Actions are cleared, so nothing will be signed or re-queued.
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - ((. // []) | map(select(.chain == "ADA")) | length) == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+asserts:
+  - .actions|length == 0
+---
+# After migration: the phantom credit (100000000) is deducted from the vault's ADA.
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[0].coins|map(select(.asset=="ADA.ADA"))|.[0].amount|tonumber == 200000000

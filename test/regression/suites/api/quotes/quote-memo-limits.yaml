@@ -1,0 +1,94 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-zec-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# BTC source -> ZEC shielded destination should be rejected (memo too long for BTC)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: BTC.BTC
+  to_asset: ZEC.ZEC
+  amount: 5000000
+  destination: "uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+asserts:
+  - .error | contains("generated memo too long for source chain")
+---
+########################################################################################
+# ETH source -> ZEC shielded destination should succeed and respect memo limit
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ETH.ETH
+  to_asset: ZEC.ZEC
+  amount: 5000000
+  destination: "uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+asserts:
+  - has("error")|not
+  - .memo | length <= 512
+  - .memo == "=:z:uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+---
+########################################################################################
+# ETH source -> BTC destination should stay under 80 byte memo limit
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ETH.ETH
+  to_asset: BTC.BTC
+  amount: 1000000
+  destination: {{ addr_btc_fox }}
+asserts:
+  - has("error")|not
+  - .memo | length <= 80
+  - .memo == "=:b:{{ addr_btc_fox }}"
+---
+########################################################################################
+# BTC source -> ZEC transparent destination should stay under 80 byte memo limit
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: BTC.BTC
+  to_asset: ZEC.ZEC
+  amount: 5000000
+  destination: {{ addr_zec_fox }}
+asserts:
+  - has("error")|not
+  - .memo | length <= 80
+  - .memo == "=:z:{{ addr_zec_fox }}"
+---
+########################################################################################
+# MAYA source -> ZEC shielded destination should still keep memo within 512 bytes
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 500000000000
+  destination: "uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+asserts:
+  - has("error")|not
+  - .memo | length <= 512
+  - .memo == "=:ZEC.ZEC:uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+---
+########################################################################################
+# ETH source -> MAYA destination should keep memo within 512 bytes
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ETH.ETH
+  to_asset: MAYA.CACAO
+  amount: 5000000
+  destination: {{ addr_maya_fox }}
+asserts:
+  - has("error")|not
+  - .memo | length <= 512
+  - .memo == "=:c:{{ addr_maya_fox }}"

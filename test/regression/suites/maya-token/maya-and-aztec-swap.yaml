@@ -1,0 +1,588 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-maya-pool-state.yaml" }}
+---
+type: state
+genesis:
+  initial_height: "0"
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "4400000000000"
+              denom: cacao
+        - address: {{ addr_maya_dog }}
+          coins:
+            - denom: cacao
+              amount: "4000000000000"
+        - address: {{ addr_maya_fox }}
+          coins:
+            - denom: aztec
+              amount: "${INITIAL_FOX_AZTEC=10000000000000}"
+            - denom: cacao
+              amount: "${INITIAL_FOX_CACAO=10000000000000000000}"
+            - denom: maya
+              amount: "${INITIAL_FOX_MAYA=10000000000000}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+---
+########################################################################################
+# Create MAYA pool with substantial liquidity using symmetric add
+# Add 1,000,000 MAYA (1,000,000.0000 units with 4 decimals)
+# and 10,000,000 CACAO (10,000,000.0000000000 units with 10 decimals)
+# This gives a ratio of 1 MAYA = 10 CACAO
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${POOL_CACAO_AMOUNT=100000000000000000}"
+    asset: "cacao"
+memo: "ADD:MAYA.MAYA:{{ addr_maya_fox }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${POOL_MAYA_AMOUNT=10000000000}"
+    asset: "maya"
+memo: "ADD:MAYA.MAYA:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/MAYA.MAYA
+asserts:
+  - .asset == "MAYA.MAYA"
+  - .balance_cacao|tonumber == ${POOL_CACAO_AMOUNT}
+  - .balance_asset|tonumber == ${POOL_MAYA_AMOUNT}
+  - .status == "Available"
+  - .LP_units|tonumber == ${POOL_CACAO_AMOUNT}
+---
+########################################################################################
+# quote and swap maya.maya to btc
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.MAYA
+  to_asset: BTC.BTC
+  amount: 100000000000000
+  destination: {{ addr_btc_fox }}
+asserts:
+  - .expected_amount_out|tonumber == 475806172
+  - .memo == "=:BTC.BTC:{{ addr_btc_fox }}"
+  - .inbound_address == null
+  - .recommended_min_amount_in == "84"
+  - .fees.liquidity == "4999012043018"
+  - .fees.outbound == "10500"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)
+  - .fees.slippage_bps == 9999
+  - .fees.total_bps == 9999
+  - has("recommended_gas_rate")|not # skipped for native
+  - has("gas_rate_units")|not
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${CACAO_TO_BTC_SWAP_AMOUNT=100000000000}"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+---
+type: create-blocks
+count: 1
+---
+# After CACAO→BTC swap:
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances|length == 3
+  - .balances[]|select(.denom == "cacao")|.amount == "9899999894000000000"
+  - .balances[]|select(.denom == "maya")|.amount|tonumber == ${INITIAL_FOX_MAYA} - ${POOL_MAYA_AMOUNT}
+  - .balances[]|select(.denom == "aztec")|.amount|tonumber == ${INITIAL_FOX_AZTEC}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0]|.in_hash == "{{ native_txid -1 }}"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: BTC
+      from_address: {{ addr_btc_dog }}
+      to_address: {{ addr_btc_fox }}
+      coins:
+        - amount: "4987000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10500"
+          asset: "BTC.BTC"
+      memo: "OUT:{{ native_txid -1 }}"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+########################################################################################
+# quote and swap btc to maya.maya
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: BTC.BTC
+  to_asset: MAYA.MAYA
+  amount: 5000000
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .expected_amount_out|tonumber == 9999
+  - .memo == "=:MAYA.MAYA:{{ addr_maya_fox }}"
+  - .inbound_address != null
+  - .recommended_min_amount_in == "42000"
+  - .fees.liquidity == "3"
+  - .fees.outbound == "0"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)
+  - .fees.slippage_bps == 2
+  - .fees.total_bps == 2
+  - has("recommended_gas_rate") # present for L1 inbound
+  - has("gas_rate_units")
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "${BTC_TO_CACAO_SWAP_AMOUNT=5000000}"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10500"
+          asset: "BTC.BTC"
+      memo: "=:c:{{ addr_maya_fox }}"
+    block_height: 3
+    finalise_height: 3
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# After BTC→CACAO swap:
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances|length == 3
+  - .balances[]|select(.denom == "cacao")|.amount == "9899999993999979999"
+  - .balances[]|select(.denom == "maya")|.amount|tonumber == ${INITIAL_FOX_MAYA} - ${POOL_MAYA_AMOUNT}
+  - .balances[]|select(.denom == "aztec")|.amount|tonumber == ${INITIAL_FOX_AZTEC}
+---
+########################################################################################
+# quote and swap maya to btc with affiliate
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.MAYA
+  to_asset: BTC.BTC
+  amount: 20000000
+  tolerance_bps: 9000
+  destination: {{ addr_btc_fox }}
+  affiliate: {{ addr_maya_pig }}
+  affiliate_bps: 150
+asserts:
+  - .memo == "=:BTC.BTC:{{ addr_btc_fox }}:1000000150:{{ addr_maya_pig }}:150"
+  - .expected_amount_out|tonumber == 4371925028
+  - .recommended_min_amount_in == "26667"
+  - .fees.affiliate == "66577698"
+  - .fees.liquidity == "2230326444"
+  - .fees.outbound == "10500"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)+(.fees.affiliate|tonumber)
+  - .fees.slippage_bps == 3344
+  - .fees.total_bps == 3410
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "2000000000"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}:0:{{ addr_maya_pig }}:150"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0]|.in_hash == "{{ native_txid -1 }}"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 3 }}"
+      chain: BTC
+      from_address: {{ addr_btc_dog }}
+      to_address: {{ addr_btc_fox }}
+      coins:
+        - amount: "87999"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10500"
+          asset: "BTC.BTC"
+      memo: "OUT:{{ native_txid -1 }}"
+    block_height: 4
+    finalise_height: 4
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_pig }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 30000259
+---
+########################################################################################
+# quote and swap a streaming swap
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.MAYA
+  to_asset: BTC.BTC
+  amount: 100000000
+  destination: {{ addr_btc_fox }}
+  streaming_interval: 10
+asserts:
+  - .memo == "=:BTC.BTC:{{ addr_btc_fox }}:0/10/0"
+  - .max_streaming_quantity == 250
+  - .streaming_swap_blocks == 2490
+  - .fees.liquidity == "492063000"
+  - .fees.outbound == "10500"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)
+  - .fees.slippage_bps == 149
+  - .fees.total_bps == 99
+  - .streaming_swap_seconds == 14940
+  - .total_swap_seconds == 14940
+  - .expected_amount_out == "49010478000"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.MAYA
+  to_asset: BTC.BTC
+  amount: 100000000
+  destination: {{ addr_btc_fox }}
+asserts:
+  # same as last quote, just sanity check higher slippage without streaming
+  - .fees.liquidity == "10577948595"
+  - .fees.slippage_bps == 7198
+  - .fees.total_bps == 7198
+---
+########################################################################################
+# Inbound below dust threshold should error
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: BTC.BTC
+  to_asset: MAYA.MAYA
+  amount: 9000
+  destination: {{ addr_thor_fox }}
+asserts:
+  - .error|contains("amount less than dust threshold")
+---
+########################################################################################
+# Create AZTEC pool with substantial liquidity using symmetric add
+# Add 1,000,000 AZTEC (1,000,000.0000 units with 4 decimals)
+# and 10,000,000 CACAO (10,000,000.0000000000 units with 10 decimals)
+# This gives a ratio of 1 AZTEC = 10 CACAO (same as MAYA)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${POOL_AZTEC_CACAO_AMOUNT=100000000000000000}"
+    asset: "cacao"
+memo: "ADD:MAYA.AZTEC:{{ addr_maya_fox }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${POOL_AZTEC_AMOUNT=10000000000}"
+    asset: "aztec"
+memo: "ADD:MAYA.AZTEC:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 4
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/MAYA.AZTEC
+asserts:
+  - .asset == "MAYA.AZTEC"
+  - .balance_cacao|tonumber == ${POOL_AZTEC_CACAO_AMOUNT}
+  - .balance_asset|tonumber == ${POOL_AZTEC_AMOUNT}
+  - .status == "Available"
+  - .LP_units|tonumber == ${POOL_AZTEC_CACAO_AMOUNT}
+---
+########################################################################################
+# quote and swap aztec to btc (native to L1)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.AZTEC
+  to_asset: BTC.BTC
+  amount: 10000000
+  destination: {{ addr_btc_fox }}
+asserts:
+  - .memo == "=:BTC.BTC:{{ addr_btc_fox }}"
+  - .inbound_address == null
+  - has("recommended_gas_rate")|not # skipped for native inbound
+  - has("gas_rate_units")|not
+  - .recommended_min_amount_in == "84"
+  - .fees.asset == "BTC.BTC"
+  - .fees.liquidity == "802424741"
+  - .fees.outbound == "10500"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)
+  - .fees.slippage_bps == 2006
+  - .fees.total_bps == 2006
+  - .expected_amount_out == "3196126928"
+  - .max_streaming_quantity == 0
+  - .streaming_swap_blocks == 0
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${AZTEC_TO_BTC_SWAP_AMOUNT=10000000}"
+    asset: "aztec"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0]|.in_hash == "{{ native_txid -1 }}"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 4 }}"
+      chain: BTC
+      from_address: {{ addr_btc_dog }}
+      to_address: {{ addr_btc_fox }}
+      coins:
+        - amount: "3196126928"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "OUT:{{ native_txid -1 }}"
+    block_height: 10
+    finalise_height: 10
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+########################################################################################
+# quote and swap btc to aztec (L1 to native)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: BTC.BTC
+  to_asset: MAYA.AZTEC
+  amount: 5000000
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .memo == "=:MAYA.AZTEC:{{ addr_maya_fox }}"
+  - .inbound_address != null
+  - has("recommended_gas_rate") # present for L1 inbound
+  - has("gas_rate_units")
+  - .recommended_min_amount_in == "42000"
+  - .recommended_gas_rate == "10"
+  - .gas_rate_units == "satsperbyte"
+  - .dust_threshold == "10000"
+  - .fees.asset == "MAYA.AZTEC"
+  - .fees.liquidity == "4"
+  - .fees.outbound == "0"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)
+  - .fees.slippage_bps == 2
+  - .fees.total_bps == 2
+  - .expected_amount_out == "${BTC_TO_AZTEC_EXPECTED_OUT=14797}"
+  - .max_streaming_quantity == 0
+  - .streaming_swap_blocks == 0
+  - .total_swap_seconds == 600
+  - .inbound_confirmation_blocks == 1
+  - .inbound_confirmation_seconds == 600
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 5 }}"
+      chain: BTC
+      from_address: {{ addr_btc_fox }}
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10500"
+          asset: "BTC.BTC"
+      memo: "=:MAYA.AZTEC:{{ addr_maya_fox }}"
+    block_height: 11
+    finalise_height: 11
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# check fox received AZTEC (native outbound, no queue)
+# Balance = INITIAL - POOL_AZTEC_AMOUNT - AZTEC_TO_BTC_SWAP_AMOUNT + BTC_TO_AZTEC_EXPECTED_OUT
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "aztec")|.amount|tonumber == ${INITIAL_FOX_AZTEC} - ${POOL_AZTEC_AMOUNT} - ${AZTEC_TO_BTC_SWAP_AMOUNT} + ${BTC_TO_AZTEC_EXPECTED_OUT}
+---
+########################################################################################
+# quote and swap maya to aztec (native to native)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.MAYA
+  to_asset: MAYA.AZTEC
+  amount: ${MAYA_TO_AZTEC_SWAP_AMOUNT=100000000}
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .memo == "=:MAYA.AZTEC:{{ addr_maya_fox }}"
+  - .inbound_address == null
+  - has("recommended_gas_rate")|not # skipped for native inbound
+  - has("gas_rate_units")|not
+  - .recommended_min_amount_in == "0"
+  - .fees.asset == "MAYA.AZTEC"
+  - .fees.liquidity == "1927472"
+  - .fees.outbound == "0"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)
+  - .fees.slippage_bps == 196
+  - .fees.total_bps == 196
+  - .expected_amount_out == "${MAYA_TO_AZTEC_EXPECTED_OUT=96325661}"
+  - .max_streaming_quantity == 0
+  - .streaming_swap_blocks == 0
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${MAYA_TO_AZTEC_SWAP_AMOUNT}"
+    asset: "maya"
+memo: "=:MAYA.AZTEC:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+# check fox received more AZTEC (native to native swap, no outbound queue)
+# Balance = INITIAL - POOL_AZTEC_AMOUNT - AZTEC_TO_BTC_SWAP_AMOUNT + BTC_TO_AZTEC_EXPECTED_OUT + MAYA_TO_AZTEC_EXPECTED_OUT
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "aztec")|.amount|tonumber == ${INITIAL_FOX_AZTEC} - ${POOL_AZTEC_AMOUNT} - ${AZTEC_TO_BTC_SWAP_AMOUNT} + ${BTC_TO_AZTEC_EXPECTED_OUT} + ${MAYA_TO_AZTEC_EXPECTED_OUT}
+---
+########################################################################################
+# quote and swap aztec to maya (native to native)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.AZTEC
+  to_asset: MAYA.MAYA
+  amount: ${AZTEC_TO_MAYA_SWAP_AMOUNT=100000000}
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .memo == "=:MAYA.MAYA:{{ addr_maya_fox }}"
+  - .inbound_address == null
+  - has("recommended_gas_rate")|not # skipped for native inbound
+  - has("gas_rate_units")|not
+  - .recommended_min_amount_in == "0"
+  - .fees.asset == "MAYA.MAYA"
+  - .fees.liquidity == "2030825"
+  - .fees.outbound == "0"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)
+  - .fees.slippage_bps == 199
+  - .fees.total_bps == 199
+  - .expected_amount_out == "${AZTEC_TO_MAYA_EXPECTED_OUT=99722475}"
+  - .max_streaming_quantity == 0
+  - .streaming_swap_blocks == 0
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${AZTEC_TO_MAYA_SWAP_AMOUNT}"
+    asset: "aztec"
+memo: "=:MAYA.MAYA:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+# check fox received MAYA and spent AZTEC
+# MAYA balance = INITIAL - POOL_MAYA_AMOUNT - MAYA_TO_AZTEC_SWAP_AMOUNT + AZTEC_TO_MAYA_EXPECTED_OUT
+# AZTEC balance = INITIAL - POOL_AZTEC_AMOUNT - AZTEC_TO_BTC_SWAP_AMOUNT + BTC_TO_AZTEC_EXPECTED_OUT + MAYA_TO_AZTEC_EXPECTED_OUT - AZTEC_TO_MAYA_SWAP_AMOUNT
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "maya")|.amount|tonumber == ${INITIAL_FOX_MAYA} - ${POOL_MAYA_AMOUNT} - ${MAYA_TO_AZTEC_SWAP_AMOUNT} + ${AZTEC_TO_MAYA_EXPECTED_OUT}
+  - .balances[]|select(.denom == "aztec")|.amount|tonumber == ${INITIAL_FOX_AZTEC} - ${POOL_AZTEC_AMOUNT} - ${AZTEC_TO_BTC_SWAP_AMOUNT} + ${BTC_TO_AZTEC_EXPECTED_OUT} + ${MAYA_TO_AZTEC_EXPECTED_OUT} - ${AZTEC_TO_MAYA_SWAP_AMOUNT}

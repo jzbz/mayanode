@@ -1,0 +1,96 @@
+image: node:18
+
+cache:
+  paths:
+    - chain/zec/js/node_modules/
+
+variables:
+  NODE_VERSION: "18"
+
+zec-js-test-lint:
+  image: node:18
+  services:
+    - name: docker:27.5.0-dind
+      alias: docker
+
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_CERT_PATH: $DOCKER_TLS_CERTDIR/client
+
+  stage: test
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI_MERGE_REQUEST_IID
+      changes:
+        - chain/zec/js/**/*
+      when: on_success
+    - if: $CI_COMMIT_BRANCH
+      changes:
+        - chain/zec/js/**/*
+      when: on_success
+  before_script:
+    - apt-get update -y
+    - apt-get install -y wget bash curl coreutils ca-certificates gnupg lsb-release
+
+    # Install Docker CLI
+    - |
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+      chmod a+r /etc/apt/keyrings/docker.gpg
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
+      apt-get update -y
+      apt-get install -y docker-ce-cli
+
+    - |
+      PLUGIN="$HOME/.docker/cli-plugins/docker-compose"
+      mkdir -p $(dirname $PLUGIN)
+      wget https://github.com/docker/compose/releases/download/v2.11.1/docker-compose-linux-x86_64 -O $PLUGIN
+      chmod +x $PLUGIN
+
+    # Wait for Docker daemon to be ready
+    - until docker info; do sleep 1; done
+
+    - node --version
+    - npm --version
+    - docker --version
+    - docker compose version
+
+  script:
+    - cd chain/zec/js
+    - npm ci
+    - npm run build
+    - npm run lint
+    - npm run regtest:up
+    - export ZCASHD_HOST=docker
+    - npm run test
+    - npm run regtest:down
+
+zec-js-publish-npm:
+  image: node:18
+  stage: build
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
+      when: never
+    - if: $CI_COMMIT_BRANCH == "develop"
+      changes:
+        - chain/zec/js/**/*
+      when: on_success
+  script:
+    - cd chain/zec/js
+    - npm ci
+    - npm run build
+
+    - |
+      if [ -z "$NPM_TOKEN" ]; then
+        echo "Error: NPM_TOKEN environment variable is not set"
+        exit 1
+      fi
+
+    - echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
+
+    - npm publish --access public --tag latest

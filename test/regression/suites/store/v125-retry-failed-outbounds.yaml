@@ -1,0 +1,218 @@
+type: env
+key: TEST_CASE
+value: "RetryFailedOutbounds"
+---
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "124"
+      network_fees:
+        - chain: ARB
+          transaction_fee_rate: "150000000000"
+          transaction_size: "80000"
+      pools:
+        - asset: ARB.TGT-0X429FED88F10285E61B12BDF00848315FBDFCC341
+          status: Available
+          balance_cacao: "100000000000000000"
+          balance_asset: "1000000000000000"
+          LP_units: "100000000000000000"
+          decimals: "8"
+          synth_units: "0"
+        - asset: ARB.USDT-0XFD086BC7CD5C481DCC9C85EBE478A1C0B69FCBB9
+          status: Available
+          balance_cacao: "150000000000000000"
+          balance_asset: "250000000000000"
+          LP_units: "150000000000000000"
+          decimals: "6"
+          synth_units: "0"
+      liquidity_providers:
+        - asset: "ARB.TGT-0X429FED88F10285E61B12BDF00848315FBDFCC341"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "100000000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "100000000000000000"
+        - asset: "ARB.USDT-0XFD086BC7CD5C481DCC9C85EBE478A1C0B69FCBB9"
+          cacao_address: {{ addr_maya_fox }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "150000000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ARB
+          coins:
+            - amount: "1000000000000000"
+              asset: ARB.TGT-0X429FED88F10285E61B12BDF00848315FBDFCC341
+              decimals: "8"
+            - amount: "250000000000000"
+              asset: ARB.USDT-0XFD086BC7CD5C481DCC9C85EBE478A1C0B69FCBB9
+              decimals: "6"
+            - amount: "1000000000000000"
+              asset: ARB.ETH
+              decimals: "8"
+          inbound_tx_count: "1"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          pub_key: tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          status: ActiveVault
+          type: AsgardVault
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.124.0"
+      mayanames:
+        - name: "dx"
+          expire_block_height: "74095531"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "MAYA.CACAO"
+          aliases:
+            - chain: "MAYA"
+              address: "{{ addr_maya_cat }}"
+            - chain: "ARB"
+              address: "{{ addr_arb_cat }}"
+      observed_tx_in_voters:
+        - tx_id: "846B538511EE39BD5BEA2A97545AC14E9928D0A932EA4E31A1F55846442BE284"
+          height: "1"
+          tx:
+            status: "done"
+            block_height: "382165995"
+            signers: []
+            observed_pub_key: {{ pubkey_dog }}
+            keysign_ms: "0"
+            finalise_height: "382165995"
+            tx:
+              id: "846B538511EE39BD5BEA2A97545AC14E9928D0A932EA4E31A1F55846442BE284"
+              chain: "ARB"
+              from_address: {{ addr_arb_cat }}
+              to_address: {{ addr_arb_dog }}
+              coins:
+                - asset: "ARB.TGT-0X429FED88F10285E61B12BDF00848315FBDFCC341"
+                  amount: "452764000000"
+                  decimals: "8"
+              gas:
+                - asset: "ARB.ETH"
+                  amount: "162"
+                  decimals: "8"
+              memo: "=:ARB.USDT:0xad249d9c23a3c59fe91367559ed5449cc4ebc983:0/1/0:dx:0"
+          txs:
+            - status: "done"
+              block_height: "382165995"
+              signers: []
+              observed_pub_key: {{ pubkey_dog }}
+              keysign_ms: "0"
+              finalise_height: "382165995"
+              tx:
+                id: "846B538511EE39BD5BEA2A97545AC14E9928D0A932EA4E31A1F55846442BE284"
+                chain: "ARB"
+                from_address: {{ addr_arb_cat }}
+                to_address: {{ addr_arb_dog }}
+                coins:
+                  - asset: "ARB.TGT-0X429FED88F10285E61B12BDF00848315FBDFCC341"
+                    amount: "452764000000"
+                    decimals: "8"
+                gas:
+                  - asset: "ARB.ETH"
+                    amount: "162"
+                    decimals: "8"
+                memo: "=:ARB.USDT:0xad249d9c23a3c59fe91367559ed5449cc4ebc983:0/1/0:dx:0"
+          actions: null  # No actions - this is the stuck state!
+          out_txs: null
+          finalised_height: "5"
+          updated_vault: true
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/846B538511EE39BD5BEA2A97545AC14E9928D0A932EA4E31A1F55846442BE284
+asserts:
+  - .finalised_height > 0
+  - .actions == null
+---
+type: create-blocks
+count: 2
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.125.0"
+---
+type: create-blocks
+count: 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}  
+txs:
+- tx:
+    id: "846B538511EE39BD5BEA2A97545AC14E9928D0A932EA4E31A1F55846442BE284"
+    chain: ARB
+    from_address: {{ addr_arb_dog }}
+    to_address: "0xad249d9c23a3c59fe91367559ed5449cc4ebc983"
+    coins:
+      - amount: "8588331700"
+        asset: "ARB.USDT-0XFD086BC7CD5C481DCC9C85EBE478A1C0B69FCBB9"
+    gas:
+      - amount: "18000000000000"
+        asset: "ARB.ETH"
+        decimals: 8
+    memo: "OUT:846B538511EE39BD5BEA2A97545AC14E9928D0A932EA4E31A1F55846442BE284"
+  gas_rate: "225000000000"
+  block_height: 5
+  finalise_height: 5
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+

@@ -1,0 +1,247 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-zec-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 3
+---
+########################################################################################
+# quote swap cacao to zec transparent
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "tmPqRmAf3fPtBBCbHigHbXCt4dP9B9LA5ua"
+asserts:
+  - .expected_amount_out|tonumber == 923002
+  - .memo == "=:ZEC.ZEC:tmPqRmAf3fPtBBCbHigHbXCt4dP9B9LA5ua"
+  - .inbound_address == null
+  - .recommended_min_amount_in == "3000000000"
+  - .fees.liquidity == "998"
+  - .fees.outbound == "75000"
+  - (.fees.total|tonumber) == (.fees.liquidity|tonumber)+(.fees.outbound|tonumber)
+  - .fees.slippage_bps == 9
+  - .fees.total_bps == 707
+  - has("recommended_gas_rate")|not
+  - has("gas_rate_units")|not
+---
+########################################################################################
+# quote swap cacao to zec UA with transparent
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+asserts:
+  - .memo == "=:ZEC.ZEC:uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+---
+########################################################################################
+# quote swap cacao to zec TEX
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "texregtest1syxf0pmzxlp0s6dx43fdtw5t67cmdzun9290lw"
+asserts:
+  - .memo == "=:ZEC.ZEC:texregtest1syxf0pmzxlp0s6dx43fdtw5t67cmdzun9290lw"
+---
+########################################################################################
+# quote swap cacao to zec TEX with TEX refund
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "texregtest1syxf0pmzxlp0s6dx43fdtw5t67cmdzun9290lw"
+  refund_address: "texregtest1syxf0pmzxlp0s6dx43fdtw5t67cmdzun9290lw"
+asserts:
+  - .memo == "=:ZEC.ZEC:texregtest1syxf0pmzxlp0s6dx43fdtw5t67cmdzun9290lw/texregtest1syxf0pmzxlp0s6dx43fdtw5t67cmdzun9290lw"
+---
+########################################################################################
+ # quote swap cacao to zec orchard-only UA - rejected from v1.131.0 (ZIP 2006:
+ # the Orchard pool is spend-only from NU6.3, the destination could never be paid)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "uregtest1msgcwq4uy6ev97tx5yt8fzjmphr03cgm3xwj20zqs4xlcd8kua8ux4y0lce4j80tq6xydy7jczyxasek27m6ehtprqcqnzf7s5qk3sqf"
+asserts:
+  - .error | contains("address format not supported")
+---
+########################################################################################
+ # quote swap cacao to zec sapling
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "zregtestsapling1n8cv8ef3gq6avyvtpg9erspwewx5va374f6x0vr2hr6u3klrl9ammd3ldrmswxr7z5usud9cz4q"
+asserts:
+  - .memo == "=:ZEC.ZEC:zregtestsapling1n8cv8ef3gq6avyvtpg9erspwewx5va374f6x0vr2hr6u3klrl9ammd3ldrmswxr7z5usud9cz4q"
+  - has("error")|not
+---
+########################################################################################
+ # quote swap cacao to zec UA with orchard and sapling without transparent
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "uregtest1zttyuyf5tlywpu85jk9e8jkaq49krfl0pwzyj7yw8l7j3jv0ex5nhgxmqnsrqknkc0ja5e50k2llyss5zln8ajscv5cfcr04d5w3ztzd4389658asjgv8peuuwqe0s25y9h4nc49nmzcknj9me8mj5u3x2prc324acn2y4qgrygjdhvz"
+asserts:
+  - .memo == "=:ZEC.ZEC:uregtest1zttyuyf5tlywpu85jk9e8jkaq49krfl0pwzyj7yw8l7j3jv0ex5nhgxmqnsrqknkc0ja5e50k2llyss5zln8ajscv5cfcr04d5w3ztzd4389658asjgv8peuuwqe0s25y9h4nc49nmzcknj9me8mj5u3x2prc324acn2y4qgrygjdhvz"
+  - has("error")|not
+---
+########################################################################################
+# quote and swap cacao to zec - invalid address
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "uregtest177xxxng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+asserts:
+  - .error | contains("address format not supported")
+---
+########################################################################################
+# quote swap cacao to zec sprout mainnet - should be rejected
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "zcU1Cd6zYyZCd2VJF8yKgmzjxdiiU1rgTTjEwoN1CGUWCziPkUTXUjXmX7TMqdMNsTfuiGN1jQoVN4kGxUR4sAPN4XZ7pxb"
+asserts:
+  - .error | contains("zcash sprout addresses are not supported")
+---
+########################################################################################
+# quote swap cacao to zec sprout testnet/regtest - should be rejected
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "ztJ1EWLKcGwF7zgqvNwV7VdDA5pBamericas2CqKXGNBh59mNmUqajeZaC2hDMXFdC6PzMZ7FzpxqXsMLbzY9kHMcZTKCKq1"
+asserts:
+  - .error | contains("zcash sprout addresses are not supported")
+---
+########################################################################################
+# quote swap cacao to zec sapling regtest
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "zregtestsapling1n8cv8ef3gq6avyvtpg9erspwewx5va374f6x0vr2hr6u3klrl9ammd3ldrmswxr7z5usud9cz4q"
+asserts:
+  - .memo == "=:ZEC.ZEC:zregtestsapling1n8cv8ef3gq6avyvtpg9erspwewx5va374f6x0vr2hr6u3klrl9ammd3ldrmswxr7z5usud9cz4q"
+  - has("error")|not
+---
+########################################################################################
+# quote swap cacao to zec orchard-only UA regtest - rejected from v1.131.0 (ZIP 2006)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "uregtest1msgcwq4uy6ev97tx5yt8fzjmphr03cgm3xwj20zqs4xlcd8kua8ux4y0lce4j80tq6xydy7jczyxasek27m6ehtprqcqnzf7s5qk3sqf"
+asserts:
+  - .error | contains("address format not supported")
+---
+########################################################################################
+# quote swap cacao to zec unified regtest
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000
+  destination: "uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+asserts:
+  - .memo == "=:ZEC.ZEC:uregtest177ng78krqe8mz8qhme9lj6jndp58m6z459ve4w08gekk5098y4yeskaghjgt9ruz6da60875z0hr4k8cftdszhqgxyzwmuse9rqn2f540rnch6ud93lzt5nqv74evamnry726exlyle7wfjwy3ucf4t0tz85vgrpv276sjh5lj7r79qjjd7a8fxrh3s2cpejj8l2m26mr3v7xdy2e04"
+  - has("error")|not
+---
+########################################################################################
+# quote swap zec to caco with transparent refund address and streaming params - default/transparent from_address - memo too long
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  to_asset: MAYA.CACAO
+  amount: 10000000000
+  destination: {{ addr_maya_dog }}
+  refund_address: {{ addr_zec_dog }}
+  streaming_interval:  1
+  streaming_quantity: 0
+asserts:
+  - .error|contains("generated memo too long for source chain")
+---
+########################################################################################
+# quote swap zec to caco with transparent refund address and streaming params - sapling from_address - ok
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  from_address: zregtestsapling18wz9q62v2t872a0dt70xtrfrk06hpa8a8kgej4hs7xsazk86u9er3xlkzkkmc9llx2zvz85l232
+  to_asset: MAYA.CACAO
+  amount: 10000000000
+  destination: {{ addr_maya_dog }}
+  refund_address: {{ addr_zec_dog }}
+  streaming_interval:  1
+  streaming_quantity: 0
+asserts:
+  - .memo == "=:c:tmaya1zf3gsk7edzwl9syyefvfhle37cjtql35hdgtzt/tmBPZXnxb9rDmvcoNwToVUbFotMVsrmt5YT:0/1/0"
+---
+########################################################################################
+# quote swap zec to caco with transparent refund address and streaming params - UA with shielded from_address - ok
+# (sapling-only UA: orchard-only UAs are rejected from v1.131.0, ZIP 2006)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  from_address: u1xpa9hdpjkg0e9y9netn20chvuqtl9j7tdx7w5qp2wdcvrr809lqpul2wk53p7c5p900y8qlm4mzy63uu5g4k2w7fhk84jef4cc7fmjqn
+  to_asset: MAYA.CACAO
+  amount: 10000000000
+  destination: {{ addr_maya_dog }}
+  refund_address: {{ addr_zec_dog }}
+  streaming_interval:  1
+  streaming_quantity: 0
+asserts:
+  - .memo == "=:c:tmaya1zf3gsk7edzwl9syyefvfhle37cjtql35hdgtzt/tmBPZXnxb9rDmvcoNwToVUbFotMVsrmt5YT:0/1/0"

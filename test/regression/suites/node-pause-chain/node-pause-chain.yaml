@@ -1,0 +1,35 @@
+{{ template "default-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+- .[0].halted == false
+---
+type: tx-node-pause-chain
+signer: {{ addr_maya_dog }}
+value: 666
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+- .[0].halted == true
+---
+type: tx-node-pause-chain
+signer: {{ addr_maya_fox }}
+value: 667
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_fox }}
+asserts:
+  # the ante handler rejects this tx at CheckTx, so it never lands on chain and
+  # the sequence stays 0 (the endpoint omits zero sequences, hence the // "0")
+  - (.result.value.sequence // "0") == "0"

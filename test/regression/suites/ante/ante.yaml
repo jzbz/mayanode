@@ -1,0 +1,184 @@
+# Verifies the custom ante handler (mayanode#275): message-type gating,
+# mempool-level authorization for consensus/CLI messages, and the delivery
+# funds check for MsgDeposit/MsgSend (sent amount plus native tx fee, and the
+# memo hard-rejects). Rejections happen at CheckTx, so a rejected tx never
+# lands on chain and the signer's sequence is unchanged.
+
+{{ template "default-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 2500000000000000
+---
+########################################################################################
+# internal messages must never arrive as natively-signed txs
+########################################################################################
+type: tx-swap
+signer: {{ addr_maya_cat }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_cat }}
+asserts:
+  # the ante handler rejects this tx at CheckTx, so it never lands on chain and
+  # the sequence stays 0 (the endpoint omits zero sequences, hence the // "0")
+  - (.result.value.sequence // "0") == "0"
+---
+########################################################################################
+# consensus messages require an active node signer at CheckTx
+########################################################################################
+type: tx-ban
+signer: {{ addr_maya_cat }}
+node_address: {{ addr_maya_dog }}
+---
+type: tx-mimir
+signer: {{ addr_maya_cat }}
+key: HaltTrading
+value: 1
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_cat }}
+asserts:
+  # the ante handler rejects this tx at CheckTx, so it never lands on chain and
+  # the sequence stays 0 (the endpoint omits zero sequences, hence the // "0")
+  - (.result.value.sequence // "0") == "0"
+---
+########################################################################################
+# node CLI messages from the active node still work
+########################################################################################
+type: tx-set-ip-address
+signer: {{ addr_maya_dog }}
+ip_address: 2.2.2.2
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_dog }}
+asserts:
+  - .result.value.sequence == "1"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .ip_address == "2.2.2.2"
+---
+########################################################################################
+# native msgs require the signer to hold the native tx fee
+########################################################################################
+type: tx-send
+from_address: {{ addr_maya_fox }}
+to_address: {{ addr_maya_cat }}
+amount:
+  - amount: "2499998000000000"
+    denom: "cacao"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_fox }}
+asserts:
+  - .result.value.sequence == "1"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - '[.balances[]|select(.denom == "cacao")]|length == 0'
+---
+type: tx-send
+from_address: {{ addr_maya_fox }}
+to_address: {{ addr_maya_cat }}
+amount:
+  - amount: "1"
+    denom: "cacao"
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1"
+    asset: "CACAO"
+memo: "bond:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_fox }}
+asserts:
+  - .result.value.sequence == "1"
+---
+########################################################################################
+# native msgs require the sent amount plus the fee, not just the fee - a wallet
+# holding only the fee could otherwise pass CheckTx, fail delivery before the
+# fee is deducted, and spam block space for free with the next sequence
+########################################################################################
+type: tx-send
+from_address: {{ addr_maya_cat }}
+to_address: {{ addr_maya_fox }}
+amount:
+  # cat's full balance (initial 2500000000000000 plus 2499998000000000
+  # received above) - the fee is covered but amount+fee is not
+  - amount: "4999998000000000"
+    denom: "cacao"
+---
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "4999998000000000"
+    asset: "CACAO"
+memo: "bond:{{ addr_maya_cat }}"
+---
+########################################################################################
+# deposits with outbound/internal memos are hard-rejected by delivery before any
+# fee is deducted, so the ante rejects them at CheckTx
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "1"
+    asset: "CACAO"
+memo: "migrate:1"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_cat }}
+asserts:
+  # all three txs are rejected at CheckTx, so they never land on chain and the
+  # sequence stays 0 (the endpoint omits zero sequences, hence the // "0")
+  - (.result.value.sequence // "0") == "0"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  # the balance is untouched - no fee was charged for the rejected txs
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 4999998000000000
+---
+########################################################################################
+# a send within amount+fee still works
+########################################################################################
+type: tx-send
+from_address: {{ addr_maya_cat }}
+to_address: {{ addr_maya_fox }}
+amount:
+  - amount: "1000000000000"
+    denom: "cacao"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_cat }}
+asserts:
+  - .result.value.sequence == "1"

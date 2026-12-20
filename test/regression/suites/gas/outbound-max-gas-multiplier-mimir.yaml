@@ -1,0 +1,92 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-3usd-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Least Authority Issue B, single source of truth (MR !812 review): the same
+# ERC20 outbound and gas as outbound-max-gas-multiplier.yaml, but with
+# TokenOutboundMaxGasMultiplier lowered to 1 via mimir before the swap. The
+# 2000000 gas spend (~2.1x the scheduled 960000) is now beyond the ceiling,
+# so the outbound stays in the queue and the signer is slashed. Bifrost reads
+# the same mimir when signing, so a real signer would have aborted instead.
+########################################################################################
+type: tx-mimir
+signer: {{ addr_maya_dog }}
+key: TokenOutboundMaxGasMultiplier
+value: 1
+---
+type: create-blocks
+count: 1
+---
+# Lower the pause threshold so the theft-class slash halts the chain, as in
+# outbound-over-max-gas.yaml.
+type: tx-mimir
+signer: {{ addr_maya_dog }}
+key: PauseOnSlashThreshold
+value: 1
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "1500000000000"
+    asset: "cacao"
+memo: "=:${ASSET=ETH.USDX-0X9999999999999999999999999999999999999999}:{{ addr_eth_cat }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].max_gas[0].amount == "960000"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: ETH
+      from_address: {{ addr_eth_dog }}
+      to_address: {{ addr_eth_cat }}
+      coins:
+        - amount: "5853726600"
+          asset: "${ASSET}"
+          decimals: 8
+      gas:
+        - amount: "2000000" # ~2.1x scheduled max_gas, beyond the 1x headroom set via mimir
+          asset: "ETH.ETH"
+      memo: "OUT:{{ native_txid 1 }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1 # unmatched, outbound remains in queue
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  # One pool slash event, for the stolen token only. The ETH gas is in the bond
+  # penalty but is not a pool loss here: addGasFees already handed it to the
+  # GasManager, which debits and reimburses it at EndBlock (MR !835 review).
+  - '[.txs[]|.result.events[]|select(.type=="slash")]|length == 1'
+  - '[.txs[]|.result.events[]|select(.type=="slash")|.pool]|. == ["${ASSET}"]'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .HALTETHCHAIN # chain halted
+---
+type: fail-export-invariants

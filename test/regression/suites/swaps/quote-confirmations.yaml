@@ -1,0 +1,398 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-arb-zec-dash-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 5
+---
+########################################################################################
+# ZEC - Test confirmation floor (minimum 1 confirmation)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  to_asset: MAYA.CACAO
+  amount: 1000000  # very small amount
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks >= 1
+  - .inbound_address != null
+  - .inbound_address != ""
+---
+########################################################################################
+# ZEC - Test with larger amount (should calculate confirmations)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  to_asset: MAYA.CACAO
+  amount: 10000000  # 0.1 ZEC
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks >= 1
+  - .inbound_address != null
+  - .inbound_address != ""
+---
+########################################################################################
+# ZEC - Test MaxConfirmations-ZEC mimir cap
+########################################################################################
+type: tx-mimir
+key: MaxConfirmations-ZEC
+value: 5
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  to_asset: MAYA.CACAO
+  amount: 100000000000  # very large amount
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks <= 5
+  - .inbound_confirmation_blocks >= 1
+  - .inbound_address != null
+---
+########################################################################################
+# DASH - Test no inbound confirmation delay
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: DASH.DASH
+  to_asset: MAYA.CACAO
+  amount: 1000000  # very small amount
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks == null
+  - .inbound_address != null
+  - .inbound_address != ""
+---
+########################################################################################
+# DASH - Test with larger amount
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: DASH.DASH
+  to_asset: MAYA.CACAO
+  amount: 10000000  # 0.1 DASH
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks == null
+  - .inbound_address != null
+---
+########################################################################################
+# DASH - Test MaxConfirmations-DASH does not add quote delay
+########################################################################################
+type: tx-mimir
+key: MaxConfirmations-DASH
+value: 10
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: DASH.DASH
+  to_asset: MAYA.CACAO
+  amount: 100000000000  # very large amount
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks == null
+  - .inbound_address != null
+---
+########################################################################################
+# ARB - Test instant finality (no confirmation floor, can be 0)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ARB.ETH
+  to_asset: MAYA.CACAO
+  amount: 1000000  # very small amount
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks == null  # ARB has instant finality, can be 0
+  - .inbound_address != null
+  - .inbound_address != ""
+---
+########################################################################################
+# ARB - Test with medium amount (still instant finality)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ARB.ETH
+  to_asset: MAYA.CACAO
+  amount: 1000000000  # 10 ARB - within pool balance
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks == null  # ARB has instant finality, can be 0
+  - .inbound_address != null
+---
+########################################################################################
+# BTC - Test MaxConfirmations-BTC still works (regression test)
+########################################################################################
+type: tx-mimir
+key: MaxConfirmations-BTC
+value: 6
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: BTC.BTC
+  to_asset: MAYA.CACAO
+  amount: 100000000000  # very large amount
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks <= 6
+  - .inbound_address != null
+---
+########################################################################################
+# BTC - Small amount can have 0 confirmations (no floor)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: BTC.BTC
+  to_asset: MAYA.CACAO
+  amount: 1000000
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks >= 0  # BTC has no floor, can be 0
+  - .inbound_address != null
+---
+########################################################################################
+# ETH - Test MaxConfirmations-ETH still works (regression test)
+########################################################################################
+type: tx-mimir
+key: MaxConfirmations-ETH
+value: 12
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ETH.ETH
+  to_asset: MAYA.CACAO
+  amount: 1000000000000  # very large amount
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks <= 12
+  - .inbound_confirmation_blocks >= 2  # ETH has floor of 2
+  - .inbound_address != null
+---
+########################################################################################
+# ETH - Test confirmation floor still 2 (regression test)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ETH.ETH
+  to_asset: MAYA.CACAO
+  amount: 1000000
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks >= 2  # ETH has floor of 2
+  - .inbound_address != null
+---
+########################################################################################
+# Test ConfMultiplierBasisPoints-ZEC affects calculations
+########################################################################################
+type: tx-mimir
+key: ConfMultiplierBasisPoints-ZEC
+value: 5000  # half the default (10000)
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  to_asset: MAYA.CACAO
+  amount: 10000000  # 0.1 ZEC
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks >= 1
+  # With half the multiplier, we expect more confirmations needed
+  # but still respecting the MaxConfirmations-ZEC cap of 5 from earlier
+  - .inbound_confirmation_blocks <= 5
+---
+########################################################################################
+# Remove MaxConfirmations-ZEC to test higher values
+########################################################################################
+type: tx-mimir
+key: MaxConfirmations-ZEC
+value: -1  # disable the cap
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  to_asset: MAYA.CACAO
+  amount: 10000000  # 0.1 ZEC
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks >= 1
+  # With lower multiplier and no cap, should get more confirmations
+  - .inbound_address != null
+---
+########################################################################################
+# Test DASH with ConfMultiplierBasisPoints still has no quote delay
+########################################################################################
+type: tx-mimir
+key: ConfMultiplierBasisPoints-DASH
+value: 5000  # half the default
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: DASH.DASH
+  to_asset: MAYA.CACAO
+  amount: 100000000  # 0.1 DASH
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks == null
+---
+########################################################################################
+# Test swap from CACAO to ZEC (outbound quote)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ZEC.ZEC
+  amount: 10000000000  # 100 CACAO
+  destination: tmPqRmAf3fPtBBCbHigHbXCt4dP9B9LA5ua
+asserts:
+  - .inbound_address == null  # no inbound address for native CACAO
+  - .inbound_confirmation_blocks == null  # no confirmations needed for native
+  - .expected_amount_out|tonumber > 0
+---
+########################################################################################
+# Test swap from CACAO to DASH (outbound quote)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: DASH.DASH
+  amount: 10000000000  # 100 CACAO
+  destination: {{ addr_dash_fox }}
+asserts:
+  - .inbound_address == null  # no inbound address for native CACAO
+  - .inbound_confirmation_blocks == null  # no confirmations needed for native
+  - .expected_amount_out|tonumber > 0
+---
+########################################################################################
+# Test swap from CACAO to ARB (outbound quote)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: MAYA.CACAO
+  to_asset: ARB.ETH
+  amount: 100000000000  # 1000 CACAO - small amount within pool capacity
+  destination: {{ addr_arb_fox }}
+asserts:
+  - .inbound_address == null  # no inbound address for native CACAO
+  - .inbound_confirmation_blocks == null  # no confirmations needed for native
+  - .expected_amount_out|tonumber > 0
+---
+########################################################################################
+# Double swap ZEC -> BTC (both should respect their confirmation rules)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  to_asset: BTC.BTC
+  amount: 10000000  # 0.1 ZEC
+  destination: {{ addr_btc_fox }}
+asserts:
+  - .inbound_confirmation_blocks >= 1  # ZEC floor
+  - .inbound_address != null
+  - .expected_amount_out|tonumber > 0
+---
+########################################################################################
+# Double swap DASH -> ETH (DASH source has no inbound confirmation delay)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: DASH.DASH
+  to_asset: ETH.ETH
+  amount: 10000000  # 0.1 DASH
+  destination: {{ addr_eth_fox }}
+asserts:
+  - .inbound_confirmation_blocks == null
+  - .inbound_address != null
+  - .expected_amount_out|tonumber > 0
+---
+########################################################################################
+# Test ARB with streaming swap (instant finality)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ARB.ETH
+  to_asset: MAYA.CACAO
+  amount: 100000000  # 1 ARB
+  destination: {{ addr_maya_fox }}
+  streaming_interval: 10
+asserts:
+  - .inbound_confirmation_blocks == null  # ARB has instant finality
+  - .inbound_address != null
+  - .max_streaming_quantity > 0
+---
+########################################################################################
+# Test that zero mimir value doesn't override floor
+########################################################################################
+type: tx-mimir
+key: MaxConfirmations-ZEC
+value: 0  # try to set to 0 (should be ignored, floor applies)
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: ZEC.ZEC
+  to_asset: MAYA.CACAO
+  amount: 100000000000  # very large amount
+  destination: {{ addr_maya_fox }}
+asserts:
+  - .inbound_confirmation_blocks >= 1  # Floor still applies even with max=0
+  - .inbound_address != null

@@ -1,0 +1,19 @@
+syntax = "proto3";
+package types;
+
+option go_package = "gitlab.com/mayachain/mayanode/x/mayachain/types";
+
+import "gogoproto/gogo.proto";
+
+message AffiliateFeeCollector {
+  // Retained for protobuf compatibility and pre-1.135 owner-based collectors.
+  bytes owner_address = 1 [
+    deprecated = true,
+    (gogoproto.casttype) = "github.com/cosmos/cosmos-sdk/types.AccAddress"
+  ];
+  string cacao_amount = 2 [
+    (gogoproto.customtype) = "github.com/cosmos/cosmos-sdk/types.Uint",
+    (gogoproto.nullable) = false
+  ];
+  string name = 3;
+}

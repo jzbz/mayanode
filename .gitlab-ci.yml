@@ -1,0 +1,342 @@
+image: registry.gitlab.com/mayachain/mayanode:builder-v9@sha256:7ce6f582a545c1606899543fa66c15424c093b0a1f314fe4def0684cda2fef32
+
+workflow:
+  rules:
+    - if: $CI_MERGE_REQUEST_IID
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_REF_PROTECTED == "true"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never # Skip redundant branch pipeline when MR exists
+    - if: $CI_PIPELINE_SOURCE == "api"
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "webide"
+
+variables:
+  DOCKER_HOST: tcp://docker:2376
+  DOCKER_TLS_CERTDIR: /certs
+  DOCKER_TLS_VERIFY: 1
+  DOCKER_CERT_PATH: $DOCKER_TLS_CERTDIR/client
+  SAST_EXCLUDED_ANALYZERS: eslint,bandit,semgrep
+  SAST_EXCLUDED_PATHS: spec, test, tests, tmp,.cache
+  # tss-lib-private is a private repo; skip proxy.golang.org / sumdb so `go mod
+  # download` resolves it via the git insteadOf in each before_script below
+  # (mirrored into the mayachain group so CI_JOB_TOKEN has access).
+  GOPRIVATE: gitlab.com/thorchain/tss/tss-lib-private.git
+
+.use_dind: &use_dind
+  image: docker:27.5.0
+  services:
+    - docker:27.5.0-dind
+
+stages:
+  - fork
+  - generate
+  - test
+  - build
+  - long-test
+
+fork:
+  stage: fork
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: always
+  script:
+    - |
+      echo Project ID: $CI_PROJECT_ID
+      echo Merge project ID: $CI_MERGE_REQUEST_PROJECT_ID
+      echo Commit SHA: $CI_COMMIT_SHA
+      if ! curl https://gitlab.com/api/v4/projects/$CI_MERGE_REQUEST_PROJECT_ID/pipelines?sha=$CI_COMMIT_SHA | tee /dev/stderr | jq -e '.[]|select(.status=="success")'; then
+        echo
+        echo
+        echo '1. Ensure the following passes locally: `make generate lint test smoke test-regression`'
+        echo '2. Have a contributor run `make gitlab-trigger-ci`.'
+        echo '3. Re-run this job.'
+        exit 1
+      fi
+
+generate:
+  rules: &rules
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI == "true"
+      when: on_success
+  stage: generate
+  <<: *use_dind
+  before_script:
+    - apk -U add bash curl findutils git jq make protoc sed wget
+    - curl -sSL https://go.dev/dl/go1.24.4.linux-amd64.tar.gz -o /tmp/go.tar.gz
+    - echo "77e5da33bb72aeaef1ba4418b6fe511bc4d041873cbf82e5aa6318740df98717  /tmp/go.tar.gz" | sha256sum -c -
+    - tar -C /usr/local -xz -f /tmp/go.tar.gz
+    - export PATH="/usr/local/go/bin:$PATH:$HOME/go/bin"
+  script:
+    - |
+      make generate
+      ./scripts/lint-generated.bash
+
+unit-tests:
+  stage: test
+  rules: *rules
+  coverage: '/total:\s+\(statements\)\s+(\d+.\d+\%)/'
+  before_script:
+    - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.com/mayachain/tss/tss-lib-private".insteadOf "https://gitlab.com/thorchain/tss/tss-lib-private"
+    - make protob
+  script:
+    - make test-coverage
+    - make coverage-report
+    - go tool cover -func=coverage.txt
+    - go tool cover -html=coverage.txt -o coverage.html
+      #  artifacts:
+      #    when: always
+      #    reports:
+      #      # junit: report.xml
+      #      coverage_report:
+      #        coverage_format: cobertura
+      #        path: coverage.xml
+      #    paths:
+      #      - coverage*
+
+lint:
+  tags:
+    - mayachain
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI_COMMIT_BRANCH == "stagenet"
+      when: never
+    - if: $CI_COMMIT_BRANCH == "mainnet"
+      when: never
+    - if: $CI == "true"
+      when: on_success
+  stage: test
+  before_script:
+    - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.com/mayachain/tss/tss-lib-private".insteadOf "https://gitlab.com/thorchain/tss/tss-lib-private"
+    - git fetch origin develop
+  script:
+    - make lint-ci
+
+build-mayanode:
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
+      when: never # Skip for merge train pipelines
+    - if: $CI_COMMIT_BRANCH == "develop"
+      when: always
+    - if: $CI_COMMIT_BRANCH == "stagenet"
+      when: always
+    - if: $CI_COMMIT_BRANCH == "mainnet"
+      when: always
+  stage: build
+  <<: *use_dind
+  before_script:
+    # https://gitlab.com/gitlab-org/gitlab-runner/-/issues/27384#note_497228752
+    - |
+      for i in $(seq 1 30)
+      do
+          docker info && break
+          echo "Waiting for docker to start"
+          sleep 1s
+      done
+    - apk -U add make git jq curl protoc
+    - make docker-gitlab-login
+  script:
+    - make docker-gitlab-build
+    - make docker-gitlab-push
+    # also push mocknet from develop
+    - BUILDTAG=mocknet BRANCH=mocknet make docker-gitlab-build
+    - BUILDTAG=mocknet BRANCH=mocknet make docker-gitlab-push
+
+# TODO: Fix and uncomment
+# chain-arbitrum:
+#   rules:
+#     - changes:
+#         paths:
+#           - chain/arbitrum/**/*
+#   stage: test
+#   image: node:16
+#   script:
+#     - cd chain/arbitrum/
+#     - yarn install --non-interactive
+#     - yarn hardhat compile
+#     - yarn hardhat test
+
+# TODO: Fix and uncomment
+# chain-ethereum:
+#   rules:
+#     - changes:
+#         paths:
+#           - chain/ethereum/**/*
+#   stage: test
+#   image: node:18
+#   script:
+#     - cd chain/ethereum/
+#     - yarn install --non-interactive
+#     - yarn hardhat test
+
+go-tss:
+  stage: test
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI == "true"
+      changes:
+        - bifrost/tss/go-tss/**/*
+      when: on_success
+  before_script:
+    - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.com/mayachain/tss/tss-lib-private".insteadOf "https://gitlab.com/thorchain/tss/tss-lib-private"
+    - make protob
+  script:
+    - make test-go-tss
+
+chain-bindings:
+  stage: test
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI == "true"
+      changes:
+        paths:
+          - chain/zec/**/*
+          - chain/xrd/**/*
+          - lib/*.a
+          - lib/*.source-hash
+          - lib/*.symbols
+          - lib/sim/*
+      when: on_success
+  script:
+    - make verify-chain-bindings
+
+test-regression:
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
+      when: never # Skip for merge train pipelines
+    - if: $CI == "true"
+      when: on_success
+  stage: long-test
+  <<: *use_dind
+  environment:
+    name: integration
+  variables:
+    DOCKER_BUILDKIT: "1"
+    TIME_FACTOR: "2"
+    PARALLELISM: "4"
+    FAIL_FAST: "true"
+  before_script:
+    - apk -U add make git bash
+  script:
+    - make test-regression
+
+include:
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml
+  - local: "chain/zec/js/.gitlab-ci.yml"
+
+test-simulation:
+  tags:
+    - mayachain
+  stage: long-test
+  timeout: 2h
+  variables:
+    KUBERNETES_CPU_REQUEST: "4" # 4 CPU cores for typical usage
+    KUBERNETES_CPU_LIMIT: "10" # 10 CPU cores for peak load
+    KUBERNETES_MEMORY_REQUEST: "7Gi" # 7 GiB for typical usage with buffer
+    KUBERNETES_MEMORY_LIMIT: "12Gi" # 12 GiB for peak usage with headroom
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
+      when: never # Skip for merge train pipelines
+    - if: $CI == "true"
+      when: on_success
+  <<: *use_dind
+  artifacts:
+    when: on_failure
+    name: $CI_JOB_NAME-$CI_COMMIT_REF_NAME
+    paths:
+      - ./logs/
+  environment:
+    name: integration
+  before_script:
+    - apk -U add git make protoc bash
+    - |
+      PLUGIN="$HOME/.docker/cli-plugins/docker-compose"
+      mkdir -p $(dirname $PLUGIN)
+      wget https://github.com/docker/compose/releases/download/v2.11.1/docker-compose-linux-x86_64 -O $PLUGIN
+      chmod +x $PLUGIN
+  script:
+    - make test-simulation
+  after_script:
+    - mkdir logs
+    - docker ps -a >./logs/ps.log 2>&1
+    - |
+      for name in $(docker ps --format '{{.Names}}'); do
+        docker logs "$name" >"./logs/$name.log" 2>&1
+      done
+
+# NOTE: The following included jobs have internal rule definitions that need to be
+# overwritten for them to trigger on merge requests. We overwrite all with the default
+# workflow rule set.
+
+# ZEC NU7 boundary e2e: zebra 7.x regtest with NU7 activating mid-run; signs
+# vault spends under the zebra-reported branch before and after activation.
+# Manual on MRs; runs on schedules / web pipelines with ZEC_NU7_E2E=true.
+test-e2e-nu7:
+  stage: long-test
+  tags:
+    - mayachain
+  image: rust:1-bookworm
+  services:
+    - name: docker:27.5.0-dind
+      alias: docker
+  variables:
+    ZEBRA_RPC_HOST: docker
+    KUBERNETES_CPU_REQUEST: "4"
+    KUBERNETES_CPU_LIMIT: "8"
+    KUBERNETES_MEMORY_REQUEST: "6Gi"
+    KUBERNETES_MEMORY_LIMIT: "10Gi"
+  rules:
+    - if: $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH && $CI_MERGE_REQUEST_SOURCE_PROJECT_PATH != $CI_MERGE_REQUEST_PROJECT_PATH
+      when: never
+    - if: $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"
+      when: never
+    - if: ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web") && $ZEC_NU7_E2E == "true"
+      when: on_success
+    - if: $CI_MERGE_REQUEST_IID
+      when: manual
+      allow_failure: true
+  artifacts:
+    when: always
+    expire_in: 2 weeks
+    paths:
+      - chain/zec/nu7-e2e-zebra.log
+  before_script:
+    - apt-get update -y && apt-get install -y ca-certificates curl gnupg lsb-release make
+    - install -m 0755 -d /etc/apt/keyrings
+    - curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+    - echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list
+    - apt-get update -y && apt-get install -y docker-ce-cli docker-compose-plugin
+    - until docker info >/dev/null 2>&1; do sleep 1; done
+    - rustc --version && docker --version && docker compose version
+  script:
+    - make -C chain/zec test-e2e-nu7
+
+secret_detection:
+  stage: test
+  rules: *rules
+
+semgrep:
+  stage: test
+  rules: *rules
+  image: returntocorp/semgrep-agent:v1
+  timeout: 2h
+  script:
+    - semgrep-agent --gitlab-json > gl-sast-report.json || true
+    - gzip gl-sast-report.json
+  variables:
+    SEMGREP_RULES: >-
+      https://semgrep.dev/s/heimdallthor:insecure-logging
+  artifacts:
+    reports:
+      sast: gl-sast-report.json.gz

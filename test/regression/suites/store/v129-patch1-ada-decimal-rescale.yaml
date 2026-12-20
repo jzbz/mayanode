@@ -1,0 +1,152 @@
+{{ template "default-state.yaml" }}
+---
+# Set up state at store_version 129 (minor migration already done) with ADA amounts
+# stored in raw lovelace units (6 decimals) — the pre-fix representation.
+# The patch migration 1.129.1 must multiply all ADA asset amounts by 100 (10^(8-6))
+# to convert them to MAYAChain protocol units (8 decimals).
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "100000000000"
+              denom: cacao
+    mayachain:
+      store_version: "129"
+      node_accounts:
+        - active_block_height: "0"
+          ip_address: 1.1.1.1
+          node_address: {{ addr_maya_dog }}
+          bond_address: {{ addr_maya_dog }}
+          bond: "5000000000000"
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          signer_membership: []
+          status: Active
+          validator_cons_pub_key: tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3
+          version: "1.129.0"
+          requested_to_leave: false
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "0"
+          providers:
+            - bond_address: {{ addr_maya_dog }}
+              bonded: true
+              reward: "0"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ADA
+          coins:
+            - amount: "100000000000"
+              asset: MAYA.CACAO
+            # 3 ADA stored in lovelace (pre-fix): 3_000_000 lovelace
+            - amount: "3000000"
+              asset: ADA.ADA
+          inbound_tx_count: "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_dog }}
+          status: ActiveVault
+          type: AsgardVault
+      pools:
+        # ADA pool with balance_asset in lovelace (pre-fix): 5 ADA = 5_000_000 lovelace
+        - asset: ADA.ADA
+          status: Available
+          status_since: "0"
+          decimals: "6"
+          balance_cacao: "100000000000"
+          balance_asset: "5000000"
+          LP_units: "100000000000"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          # must match sum of lp.pending_asset to satisfy PoolsInvariant
+          pending_inbound_asset: "2000000"
+      liquidity_providers:
+        # ADA LP with pending_asset and asset_deposit_value in lovelace (pre-fix)
+        - asset: "ADA.ADA"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "100000000000"
+          pending_cacao: "0"
+          # 2 ADA pending in lovelace: 2_000_000
+          pending_asset: "2000000"
+          pending_tx_Id: ""
+          # 1 ADA deposit value in lovelace: 1_000_000
+          cacao_deposit_value: "50000000000"
+          asset_deposit_value: "1000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes: []
+---
+type: create-blocks
+count: 1
+---
+# ── Pre-migration: verify ADA amounts are stored in lovelace ─────────────────
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ADA.ADA
+asserts:
+  # balance_asset = 5_000_000 lovelace (5 ADA, pre-fix)
+  - .balance_asset|tonumber == 5000000
+  - .balance_cacao|tonumber == 100000000000
+  - .decimals == 6
+  # pending_inbound_asset matches LP pending_asset (both in lovelace pre-fix)
+  - .pending_inbound_asset|tonumber == 2000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  # ADA vault coin = 3_000_000 lovelace (3 ADA, pre-fix)
+  - .[0].coins | map(select(.asset == "ADA.ADA")) | .[0].amount|tonumber == 3000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ADA.ADA/liquidity_providers
+asserts:
+  - .|length == 1
+  # pending_asset = 2_000_000 lovelace (2 ADA, pre-fix)
+  - .[0].pending_asset == "2000000"
+  # asset_deposit_value = 1_000_000 lovelace (1 ADA, pre-fix)
+  - .[0].asset_deposit_value == "1000000"
+---
+# ── Trigger patch 1.129.1 migration ─────────────────────────────────────────
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.129.1"
+---
+type: create-blocks
+count: 2
+---
+# ── Post-migration: verify ADA amounts are now in protocol units (×100) ──────
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ADA.ADA
+asserts:
+  # balance_asset = 5_000_000 × 100 = 500_000_000 (8-decimal protocol units)
+  - .balance_asset|tonumber == 500000000
+  # balance_cacao is unaffected
+  - .balance_cacao|tonumber == 100000000000
+  # pending_inbound_asset = 2_000_000 × 100 = 200_000_000 (must match LP pending_asset)
+  - .pending_inbound_asset|tonumber == 200000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  # ADA vault coin = 3_000_000 × 100 = 300_000_000
+  - .[0].coins | map(select(.asset == "ADA.ADA")) | .[0].amount|tonumber == 300000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ADA.ADA/liquidity_providers
+asserts:
+  - .|length == 1
+  # pending_asset = 2_000_000 × 100 = 200_000_000
+  - .[0].pending_asset == "200000000"
+  # asset_deposit_value = 1_000_000 × 100 = 100_000_000
+  - .[0].asset_deposit_value == "100000000"
+  # cacao values are unaffected
+  - .[0].cacao_deposit_value == "50000000000"

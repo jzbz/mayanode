@@ -1,0 +1,172 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-bch-pool-state.yaml" }}
+---
+# The network starts at 1.135.0, below the BCH activation version (1.136.0):
+# this binary must behave as a binary without BCH. A legacy BCH MAYAName alias
+# (accepted while BCH was unknown) is cleaned up by the 1.136.0 migration.
+type: state
+genesis:
+  app_state:
+    mayachain:
+      store_version: "135"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.135.0"
+      mayanames:
+        - name: legacy
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: BTC
+              address: {{ addr_btc_cat }}
+            - chain: BCH
+              address: 1EUXSxuUVy2PC5enGXR1a3yxbEjNWMHuem
+        - name: cash
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: BCH
+              address: {{ addr_bch_cat }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .current == "1.135.0"
+---
+########################################################################################
+# 1.135.0: a BCH observation fails ValidateBasic (code 6) and never lands
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: BCH
+    from_address: {{ addr_bch_fox }}
+    to_address: {{ addr_bch_dog }}
+    coins:
+      - amount: "50000000"
+        asset: "BCH.BCH"
+        decimals: 8
+    gas:
+      - amount: "300"
+        asset: "BCH.BCH"
+    memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+  block_height: 1
+  finalise_height: 1
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - (.txs // [])|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BCH.BCH
+asserts:
+  - .balance_asset == "1000000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 2500000000000000
+---
+# a CashAddr is not an address at 1.135.0: the swap memo does not parse
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "=:BCH.BCH:{{ addr_bch_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="refund")]|length == 1'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/legacy
+asserts:
+  - .aliases|length == 2
+---
+########################################################################################
+# upgrade to 1.136.0
+########################################################################################
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.136.0"
+---
+type: create-blocks
+count: 2
+---
+# the lowest active version is now 1.136.0 (the stored "current" follows later)
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .next == "1.136.0"
+---
+# the migration removed the legacy BCH alias and kept the CashAddr one
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/legacy
+asserts:
+  - .aliases|length == 1
+  - .aliases[0].chain == "BTC"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/cash
+asserts:
+  - .aliases|length == 1
+  - .aliases[0].address == "{{ addr_bch_cat }}"
+---
+########################################################################################
+# 1.136.0: the same kind of observation is accepted
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 2 }}'
+    chain: BCH
+    from_address: {{ addr_bch_fox }}
+    to_address: {{ addr_bch_dog }}
+    coins:
+      - amount: "50000000"
+        asset: "BCH.BCH"
+        decimals: 8
+    gas:
+      - amount: "300"
+        asset: "BCH.BCH"
+    memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BCH.BCH
+asserts:
+  - .balance_asset|tonumber > 1000000000
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber > 2499998000000000

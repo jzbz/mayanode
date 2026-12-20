@@ -1,0 +1,412 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-big-pool-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    auth:
+      accounts:
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_pig }}
+          pub_key: null
+          account_number: "9"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_frog }}
+          pub_key: null
+          account_number: "10"
+          sequence: "0"
+        - "@type": /cosmos.auth.v1beta1.BaseAccount
+          address: {{ addr_maya_goat }}
+          pub_key: null
+          account_number: "11"
+          sequence: "0"
+    bank:
+      balances:
+        - address: {{ addr_maya_pig }}
+          coins:
+            - denom: cacao
+              amount: "2500000000000"
+        - address: {{ addr_maya_frog }}
+          coins:
+            - denom: cacao
+              amount: "2500000000000"
+        - address: {{ addr_maya_goat }}
+          coins:
+            - denom: cacao
+              amount: "2500000000000"
+    mayachain:
+      mimirs:
+        - key: PREFERREDASSETOUTBOUNDFEEMULTIPLIER
+          value: "5"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .PREFERREDASSETOUTBOUNDFEEMULTIPLIER == 5
+---
+#######################################################################################
+# MAYAName memo format:  ~:name:chain:address:?owner:?preferredAsset:?expiry:?affbps:?subaff:?subaffbps
+########################################################################################
+#######################################################################################
+# Set dog affiliate with 150 affiliate fee bps (1.5%) and 
+########################################################################################
+# create dog MAYAName with 1.5 bps affiliate fee
+type: tx-deposit
+signer: {{ addr_maya_dog }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:dog:MAYA:{{ addr_maya_dog }}::::150"
+---
+type: create-blocks
+count: 1
+---
+#######################################################################################
+# Prepare all affiliates and subaffiliates for test
+# The 'cat' affiliate operates with a 1.5% fee. From this, fox receives 30% and pig gets 20%.
+# Additionally, fox passes 40% of its share to its sub-sub-affiliate, frog.
+# Resulting distribution: 
+# cat: 0.75%
+# fox: 0.27% (60% of 30% of 1.5%)
+# pig: 0.3% (20% of 1.5%)
+# frog: 0.18% (40% of 30% of 1.5%).
+######################################################################################
+# create cat MAYAName with ETH.ETH as the preferred asset and 1.5 bps affiliate fee
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:cat:MAYA:{{ addr_maya_cat }}"
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:cat:ETH:{{ addr_eth_cat }}::ETH.ETH"
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:cat::::::150"
+---
+type: create-blocks
+count: 1
+---
+# create fox MAYAName with ETH.ETH as the preferred asset
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:fox:ETH:{{ addr_eth_fox }}::ETH.ETH"
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:fox:MAYA:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+# create pig MAYAName with ETH.ETH as the preferred asset
+type: tx-deposit
+signer: {{ addr_maya_pig }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:pig:ETH:{{ addr_eth_pig }}::ETH.ETH"
+---
+type: create-blocks
+count: 1
+---
+# create frog MAYAName with ETH.ETH as the preferred asset
+type: tx-deposit
+signer: {{ addr_maya_frog }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:frog:ETH:{{ addr_eth_frog }}::ETH.ETH"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Set affiliate->subaffiliate relations
+# MAYAName memo format:
+# ~:name:chain:address:?owner:?preferredAsset:?expiry:?affbps:?subaff:?subaffbps
+########################################################################################
+# set fox as cat's affiliate with 30% fee share
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "2"
+    asset: "cacao"
+memo: "~:cat:::::::fox:3000"
+---
+type: create-blocks
+count: 1
+---
+# set pig as cat's affiliate with 12% fee share + goat (address) with 8% as well
+type: tx-deposit
+signer: {{ addr_maya_cat }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:cat:::::::pig/{{ addr_maya_goat }}:1200/800"
+---
+type: create-blocks
+count: 1
+---
+# set frog as fox's affiliate with 40% fee share (of fox's share)
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:fox:ETH:{{ addr_eth_fox }}:::::frog:4000"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Check MAYANames's settings
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/dog
+asserts:
+  - .aliases[0].address == "{{ addr_maya_dog }}"
+  - .owner == "{{ addr_maya_dog }}"
+  - .affiliate_bps == 150
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/cat
+asserts:
+  - .aliases[0].address == "{{ addr_maya_cat }}"
+  - .owner == "{{ addr_maya_cat }}"
+  - .preferred_asset == "ETH.ETH"
+  - .subaffiliates[0].name == "fox"
+  - .subaffiliates[0].bps == 3000
+  - .subaffiliates[1].name == "pig"
+  - .subaffiliates[1].bps == 1200
+  - .subaffiliates[2].name == "{{ addr_maya_goat }}"
+  - .subaffiliates[2].bps == 800
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/fox
+asserts:
+  - .aliases[0].address == "{{ addr_eth_fox }}"
+  - .owner == "{{ addr_maya_fox }}"
+  - .preferred_asset == "ETH.ETH"
+  - .subaffiliates[0].name == "frog"
+  - .subaffiliates[0].bps == 4000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/pig
+asserts:
+  - .aliases[0].address == "{{ addr_eth_pig }}"
+  - .owner == "{{ addr_maya_pig }}"
+  - .preferred_asset == "ETH.ETH"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/frog
+asserts:
+  - .aliases[0].address == "{{ addr_eth_frog }}"
+  - .owner == "{{ addr_maya_frog }}"
+  - .preferred_asset == "ETH.ETH"
+---
+# overwrite the previously set preferred asset and set the new preferred asset to CACAO
+# which effectively removes the preferred asset (as if it hasn't been set),
+# and set the MAYA alias for frog
+type: tx-deposit
+signer: {{ addr_maya_frog }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:frog:MAYA:{{ addr_maya_frog }}::MAYA.CACAO"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/frog
+asserts:
+  - .aliases[0].address == "{{ addr_eth_frog }}"
+  - .aliases[1].address == "{{ addr_maya_frog }}"
+  - .owner == "{{ addr_maya_frog }}"
+  - .preferred_asset == "."
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_frog }}
+asserts:
+  - .balances[]|select(.denom=="cacao")|.amount|tonumber == ${FROG_BALANCE=2096000000000}
+  - ${GAS=2000000000} == 2000000000
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_goat }}
+asserts:
+  - .balances[]|select(.denom=="cacao")|.amount|tonumber == ${GOAT_BALANCE=2500000000000}
+---
+########################################################################################
+# Now, here's where the magic happens: a swap with the 'cat' affiliate that includes sub- and sub-sub-affiliates.
+# The 'cat' affiliate operates with a 1.5% fee. From this, fox receives 30% and pig gets 12% and {{ addr_maya_goat }} gets 8% as well.
+# Additionally, fox passes 40% of its share to its sub-sub-affiliate, frog.
+# Resulting distribution: 
+# cat: 0.75%
+# fox: 0.27% (60% of 30% of 1.5%)
+# pig: 0.018% (12% of 1.5%) 
+# {{ addr_maya_goat }}: 0.012% (8% of 1.5%) 
+# frog: 0.18% (40% of 30% of 1.5%).
+#
+# use small amount to swap not to trigger preferred asset swaps so affiliate fees remain in affiliate collector
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_dog }}
+coins:
+# 1 cacap swap
+  - amount: "${SWAP_AMT=500000000000}"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}::cat"
+---
+type: create-blocks
+count: 2
+---
+# Check affiliate collectors
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/cat
+asserts:
+  - ((${SWAP_AMT} - ${GAS}) * 0.0075) - (.affiliate_collector_cacao|tonumber) < ((${SWAP_AMT} - ${GAS}) * 0.0075) * 0.001 # 10 bps tolerance
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/fox
+asserts:
+  - ((${SWAP_AMT} - ${GAS}) * 0.0027) - (.affiliate_collector_cacao|tonumber) < ((${SWAP_AMT} - ${GAS}) * 0.0027) * 0.001 # 10 bps tolerance
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/pig
+asserts:
+  - ((${SWAP_AMT} - ${GAS}) * 0.0018) - (.affiliate_collector_cacao|tonumber) < ((${SWAP_AMT} - ${GAS}) * 0.0018) * 0.001 # 10 bps tolerance
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_goat }}
+asserts:
+  - ((${SWAP_AMT} - ${GAS}) * 0.0012) - (.balances[]|select(.denom=="cacao")|.amount|tonumber- ${GOAT_BALANCE}) < ((${SWAP_AMT} - ${GAS}) * 0.0012) * 0.001 # 10 bps tolerance
+---
+# frog doesn't have preferred asset, fee moves directly to the maya alias
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/frog
+asserts:
+  - .affiliate_collector_cacao|tonumber == 0
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_frog }}
+asserts:
+  - ((${SWAP_AMT} - ${GAS}) * 0.0018) - (.balances[]|select(.denom=="cacao")|.amount|tonumber - ${FROG_BALANCE}) < ((${SWAP_AMT} - ${GAS}) * 0.0018) * 0.001 # 10 bps tolerance
+---
+# check the outbound queue and then clear it
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0]|.in_hash == "{{ native_txid -1 }}"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}  
+txs:
+- tx:
+    id: '{{ observe_txid 6 }}'
+    chain: BTC
+    from_address: {{ addr_btc_dog }}
+    to_address: {{ addr_btc_fox }}
+    coins:
+      - amount: "49190287"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "960000"
+        asset: "BTC.BTC"
+    memo: "OUT:{{ native_txid -1 }}"
+  block_height: 21
+  finalise_height: 21
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# check the outbound queue
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+########################################################################################
+# now use larger amount to trigger preferred asset swaps
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_dog }}
+coins:
+# 100 cacap swap
+  - amount: "${SWAP_AMT=40000000000000}"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}::cat"
+---
+type: create-blocks
+count: 3 # main, aff, pref
+---
+# Check affiliate collectors
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/cat
+asserts:
+  - .affiliate_collector_cacao|tonumber == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/fox
+asserts:
+  - .affiliate_collector_cacao|tonumber == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/pig
+asserts:
+  - .affiliate_collector_cacao|tonumber == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/frog
+asserts:
+  - .affiliate_collector_cacao|tonumber == 0
+---
+# check the outbound queue, there should be 4 outbound transactions
+# first the normal swap tx, then three preferred asset swaps 
+# from affiliate collector (frog doesn't have preferred assert)
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 4
+  - .[0]|.chain == "BTC"
+  - .[0]|.to_address == "{{ addr_btc_fox }}"
+  - .[1]|.chain == "ETH"
+  - .[1]|.to_address == "{{ addr_eth_cat }}"
+  - .[2]|.chain == "ETH"
+  - .[2]|.to_address == "{{ addr_eth_fox }}"
+  - .[3]|.chain == "ETH"
+  - .[3]|.to_address == "{{ addr_eth_pig }}"
+  
+

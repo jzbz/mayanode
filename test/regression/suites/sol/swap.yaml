@@ -1,0 +1,125 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-sol-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+# The vault's SOL address is derived from its ed25519 key.
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[]|select(.chain == "SOL")|.address == "{{ addr_sol_dog }}"
+  - .[]|select(.chain == "SOL")|.halted == false
+---
+########################################################################################
+# SOL in: swap 1 SOL to CACAO. The tx id is an 88-character base58 signature.
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ sol_txid 1 }}"
+      chain: SOL
+      from_address: {{ addr_sol_fox }}
+      to_address: {{ addr_sol_dog }}
+      coins:
+        - amount: "100000000" # 1 SOL
+          asset: "SOL.SOL"
+          decimals: 9
+      gas:
+        - amount: "500" # 5000 lamports
+          asset: "SOL.SOL"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/sol.sol
+asserts:
+  - .balance_asset == "10100000000"
+---
+# the id is kept exactly as observed (base58 is case sensitive)
+type: check
+endpoint: http://localhost:1317/mayachain/tx/{{ sol_txid 1 }}
+asserts:
+  - .observed_tx.tx.id == "{{ sol_txid 1 }}"
+  - .observed_tx.tx.id|length == 88
+  - .observed_tx.status == "done"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber > 2500000000000000
+---
+########################################################################################
+# SOL out: swap CACAO to SOL. The outbound is signed by the vault's ed25519 key and
+# observed under an 86-character signature.
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "100000000000" # 10 CACAO
+    asset: "cacao"
+memo: "=:SOL.SOL:{{ addr_sol_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].chain == "SOL"
+  - .[0].to_address == "{{ addr_sol_fox }}"
+  - .[0].vault_pub_key == "{{ pubkey_dog }}"
+  - .[0].vault_pub_key_eddsa == "{{ pubkey_dog_eddsa }}"
+  - .[0].coin.asset == "SOL.SOL"
+  - .[0].coin.amount == "${SOL_OUT=99978965}"
+  - .[0].max_gas[0].amount == "750"
+  - .[0].memo == "OUT:{{ native_txid 2 }}"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ sol_txid_86 2 }}"
+      chain: SOL
+      from_address: {{ addr_sol_dog }}
+      to_address: {{ addr_sol_fox }}
+      coins:
+        - amount: "${SOL_OUT}"
+          asset: "SOL.SOL"
+          decimals: 9
+      gas:
+        - amount: "500"
+          asset: "SOL.SOL"
+      memo: "OUT:{{ native_txid 2 }}"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/status/{{ native_txid 2 }}
+asserts:
+  - .out_txs[0].id == "{{ sol_txid_86 2 }}"
+  - .out_txs[0].id|length == 86
+  - .stages.outbound_signed.completed == true
+---
+# vault: +1 SOL in, -(outbound + gas) out
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[0].coins[]|select(.asset == "SOL.SOL")|.amount|tonumber == 10100000000 - ${SOL_OUT} - 500

@@ -1,0 +1,170 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/pol_reserve
+asserts:
+  - .name == "pol_reserve"
+  - .address == "{{ addr_module_pol_reserve }}"
+  - .coins|length == 0
+---
+########################################################################################
+# A CACAO -> BTC swap: 5% of the liquidity fee goes from the Reserve to pol_reserve
+# (default POLReserveSystemIncomeBps 500) and is deployed into BTC, the only pool
+# with fees, in the same block.
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1000000000000"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="swap").liquidity_fee_in_cacao|tonumber]|add == ${LIQFEES=82644600000}
+  - .|[..|select(.type?=="transfer")]|[.[]|select(.recipient=="{{ addr_module_pol_reserve }}")]|length == 1
+  - .|[..|select(.type?=="transfer")]|[.[]|select(.recipient=="{{ addr_module_pol_reserve }}")][0].sender == "{{ addr_module_reserve }}"
+  - .|[..|select(.type?=="transfer")]|[.[]|select(.recipient=="{{ addr_module_pol_reserve }}")][0].amount == "${POL_RESERVE_REWARD=4132230000}cacao"
+  - 10000 * ${POL_RESERVE_REWARD} / ${LIQFEES} | floor == 500
+  - .|[..|select(.type?=="pol_reserve_deploy")]|length == 1
+  - ..|select(.type?=="pol_reserve_deploy").pool == "BTC.BTC"
+  - ..|select(.type?=="pol_reserve_deploy").cacao_amount == "${POL_RESERVE_REWARD}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/pol_reserve
+asserts:
+  - .coins|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC/liquidity_provider/{{ addr_module_pol_reserve }}
+asserts:
+  - .cacao_address == "{{ addr_module_pol_reserve }}"
+  - .units|tonumber > 0
+  # an asymmetric CACAO add: the deposit value is split across both sides
+  - .cacao_deposit_value|tonumber > 0
+  - .cacao_deposit_value|tonumber < ${POL_RESERVE_REWARD}
+---
+########################################################################################
+# Blacklisting BTC moves deployment to ETH once ETH has fees
+########################################################################################
+type: tx-mimir
+key: POLReserveBlacklist-BTC-BTC
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "500000000000"
+    asset: "cacao"
+memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="pol_reserve_deploy")]|length == 1
+  - ..|select(.type?=="pol_reserve_deploy").pool == "ETH.ETH"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ETH.ETH/liquidity_provider/{{ addr_module_pol_reserve }}
+asserts:
+  - .units|tonumber > 0
+---
+########################################################################################
+# POLReserveMaxDeployment caps the CACAO added per block; the rest stays in the module
+########################################################################################
+type: tx-mimir
+key: POLReserveMaxDeployment
+value: 1000
+signer: {{ addr_maya_dog }}
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "500000000000"
+    asset: "cacao"
+memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - ..|select(.type?=="pol_reserve_deploy").pool == "ETH.ETH"
+  - ..|select(.type?=="pol_reserve_deploy").cacao_amount == "1000"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/pol_reserve
+asserts:
+  - .coins[0].amount|tonumber == ${POL_RESERVE_LEFT=1087731754}
+  - ${POL_RESERVE_LEFT} > 0
+---
+########################################################################################
+# POLReserveMaxDeployment 0 stops deployment; income still accrues
+########################################################################################
+type: tx-mimir
+key: POLReserveMaxDeployment
+value: 0
+signer: {{ addr_maya_dog }}
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "500000000000"
+    asset: "cacao"
+memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="pol_reserve_deploy")]|length == 0
+  - .|[..|select(.type?=="transfer")]|[.[]|select(.recipient=="{{ addr_module_pol_reserve }}")]|length == 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/pol_reserve
+asserts:
+  - .coins[0].amount|tonumber > ${POL_RESERVE_LEFT}
+---
+########################################################################################
+# POLReserveSystemIncomeBps 0 stops the income share
+########################################################################################
+type: tx-mimir
+key: POLReserveSystemIncomeBps
+value: 0
+signer: {{ addr_maya_dog }}
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "500000000000"
+    asset: "cacao"
+memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="transfer")]|[.[]|select(.recipient=="{{ addr_module_pol_reserve }}")]|length == 0

@@ -1,0 +1,128 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/outbound_fees
+asserts:
+  - .|length == 3
+  - .[0] == {"asset":"MAYA.CACAO","outbound_fee":"0"} # Only those two fields, others omitted.
+  ###
+  - .[1].asset == "BTC.BTC"
+  - .[1].outbound_fee == "10500"
+  - .[1].fee_withheld_cacao == "1000000000000"
+  - .[1].fee_spent_cacao == "0"
+  - .[1].surplus_cacao == "1000000000000"
+  - .[1].dynamic_multiplier_basis_points == "15000"
+  ###
+  - .[2].asset == "ETH.ETH"
+  - .[2].outbound_fee == "960000"
+  - .[2].fee_withheld_cacao == "1000000000000"
+  - .[2].fee_spent_cacao == "0"
+  - .[2].surplus_cacao == "1000000000000"
+  - .[2].dynamic_multiplier_basis_points == "15000"
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "=:${OUT_ASSET=BTC.BTC}:{{ addr_btc_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/outbound_fee/${OUT_ASSET}
+asserts:
+  - .|length == 1
+  - .[0].fee_withheld_cacao == "${FEE_WITHHELD=1001051989427}"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: BTC
+    from_address: {{ addr_btc_dog }}
+    to_address: {{ addr_btc_fox }}
+    coins:
+      - amount: "89300"
+        asset: "${OUT_ASSET}"
+        decimals: 8
+    gas:
+      - amount: "10500"
+        asset: "BTC.BTC"
+    memo: "OUT:{{ native_txid -1 }}"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/outbound_fee/${OUT_ASSET}
+asserts:
+  - .[0].fee_withheld_cacao == "${FEE_WITHHELD}"
+  - .[0].fee_spent_cacao == "${FEE_SPENT=1051877881}"
+  - .[0].surplus_cacao|tonumber == ${FEE_WITHHELD} - ${FEE_SPENT}
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 2 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "5000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+  block_height: 1
+  finalise_height: 1
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances|length == 1
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 2500442378103141
+---
+type: check
+endpoint: http://localhost:1317/mayachain/outbound_fees
+asserts:
+  - .|length == 3
+  - .[0] == {"asset":"MAYA.CACAO","outbound_fee":"0"}
+  ###
+  - .[1].asset == "BTC.BTC"
+  - .[1].outbound_fee == "10500"
+  - .[1].fee_withheld_cacao == "${FEE_WITHHELD}"
+  - .[1].fee_spent_cacao == "${FEE_SPENT}"
+  - .[1].surplus_cacao|tonumber == ${FEE_WITHHELD} - ${FEE_SPENT}
+  - .[1].dynamic_multiplier_basis_points == "15000"
+  ###
+  - .[2].asset == "ETH.ETH"
+  - .[2].outbound_fee == "960000"
+  - .[2].fee_withheld_cacao == "1000000000000"
+  - .[2].fee_spent_cacao == "0"
+  - .[2].surplus_cacao == "1000000000000"
+  - .[2].dynamic_multiplier_basis_points == "15000"
+  ### 
+  # No change from the MAYA.CACAO outbound, since not an external Layer 1 Asset.

@@ -1,0 +1,72 @@
+package utxo
+
+import (
+	btcchainhash "github.com/btcsuite/btcd/chaincfg/chainhash"
+	btcwire "github.com/btcsuite/btcd/wire"
+	bchchainhash "github.com/gcash/bchd/chaincfg/chainhash"
+	bchwire "github.com/gcash/bchd/wire"
+	dashchainhash "gitlab.com/mayachain/dashd-go/chaincfg/chainhash"
+	dashwire "gitlab.com/mayachain/dashd-go/wire"
+)
+
+{{- range $chain, $pkg := . }}
+
+func wireTo{{ ToUpper $chain }}(tx *btcwire.MsgTx) *{{ $chain }}wire.MsgTx {
+	txc := &{{ $chain }}wire.MsgTx{
+		Version:  tx.Version,
+		LockTime: tx.LockTime,
+	}
+	for _, rtx := range tx.TxIn {
+		txi := &{{ $chain }}wire.TxIn{
+			PreviousOutPoint: {{ $chain }}wire.OutPoint{
+				Hash:  {{ $chain }}chainhash.Hash(rtx.PreviousOutPoint.Hash),
+				Index: rtx.PreviousOutPoint.Index,
+			},
+			SignatureScript: rtx.SignatureScript,
+{{- if ne $chain "bch" }}
+			Witness:         {{ $chain }}wire.TxWitness(rtx.Witness),
+{{- end }}
+			Sequence:        rtx.Sequence,
+		}
+		txc.TxIn = append(txc.TxIn, txi)
+	}
+	for _, stx := range tx.TxOut {
+		txo := &{{ $chain }}wire.TxOut{
+			Value:    stx.Value,
+			PkScript: stx.PkScript,
+		}
+		txc.TxOut = append(txc.TxOut, txo)
+	}
+	return txc
+}
+
+func {{ $chain }}ToWire(txc *{{ $chain }}wire.MsgTx) *btcwire.MsgTx {
+	tx := &btcwire.MsgTx{
+		Version:  txc.Version,
+		LockTime: txc.LockTime,
+	}
+	for _, rtx := range txc.TxIn {
+		txi := &btcwire.TxIn{
+			PreviousOutPoint: btcwire.OutPoint{
+				Hash:  btcchainhash.Hash(rtx.PreviousOutPoint.Hash),
+				Index: rtx.PreviousOutPoint.Index,
+			},
+			SignatureScript: rtx.SignatureScript,
+{{- if ne $chain "bch" }}
+			Witness:         btcwire.TxWitness(rtx.Witness),
+{{- end }}
+			Sequence:        rtx.Sequence,
+		}
+		tx.TxIn = append(tx.TxIn, txi)
+	}
+	for _, stx := range txc.TxOut {
+		txo := &btcwire.TxOut{
+			Value:    stx.Value,
+			PkScript: stx.PkScript,
+		}
+		tx.TxOut = append(tx.TxOut, txo)
+	}
+	return tx
+}
+
+{{- end }}

@@ -1,0 +1,263 @@
+type: env
+key: TEST_CASE
+value: "RescheduleStaleZECOutbound"
+---
+{{ template "default-state.yaml" }}
+---
+########################################################################################
+# v130 reschedule of a stale ZEC outbound.
+#
+# Seeds an inbound voter that MAYAChain considers complete: it has one ZEC Action and a
+# matching observed OutTx (id 2222...), so the swap looks settled. On mainnet the ZEC
+# hardfork reorged that outbound away, so the recipient was never paid.
+#
+# migrateStoreV130 -> rescheduleStaleOutbounds removes the stale OutTx (2222...) from the
+# voter, making the ZEC Action dangling, then requeueDanglingActions schedules a fresh
+# outbound to the same recipient for the same amount.
+########################################################################################
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "129"
+      network_fees:
+        - chain: ZEC
+          transaction_fee_rate: "1"
+          transaction_size: "50000"
+      pools:
+        - LP_units: "10000000000000"
+          asset: ZEC.ZEC
+          balance_asset: "1000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+      liquidity_providers:
+        - asset: "ZEC.ZEC"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_zec_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ZEC
+          coins:
+            - amount: "${VAULT_ZEC_BALANCE=1000000000000000}"
+              asset: ZEC.ZEC
+              decimals: "8"
+          inbound_tx_count: "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_dog }}
+          status: ActiveVault
+          type: AsgardVault
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.129.0"
+      observed_tx_in_voters:
+        - tx_id: "1111111111111111111111111111111111111111111111111111111111111111"
+          height: "1"
+          finalised_height: "1"
+          updated_vault: true
+          tx:
+            status: "done"
+            block_height: "1"
+            signers: []
+            observed_pub_key: {{ pubkey_dog }}
+            keysign_ms: "0"
+            finalise_height: "1"
+            out_hashes:
+              - "2222222222222222222222222222222222222222222222222222222222222222"
+            tx:
+              id: "1111111111111111111111111111111111111111111111111111111111111111"
+              chain: "THOR"
+              from_address: {{ addr_thor_cat }}
+              to_address: {{ addr_thor_dog }}
+              coins:
+                - asset: "THOR.RUNE"
+                  amount: "47300000000"
+                  decimals: "8"
+              gas:
+                - asset: "THOR.RUNE"
+                  amount: "2000000"
+                  decimals: "8"
+              memo: "=:ZEC.ZEC:{{ addr_zec_cat }}"
+          txs:
+            - status: "done"
+              block_height: "1"
+              signers: []
+              observed_pub_key: {{ pubkey_dog }}
+              keysign_ms: "0"
+              finalise_height: "1"
+              out_hashes:
+                - "2222222222222222222222222222222222222222222222222222222222222222"
+              tx:
+                id: "1111111111111111111111111111111111111111111111111111111111111111"
+                chain: "THOR"
+                from_address: {{ addr_thor_cat }}
+                to_address: {{ addr_thor_dog }}
+                coins:
+                  - asset: "THOR.RUNE"
+                    amount: "47300000000"
+                    decimals: "8"
+                gas:
+                  - asset: "THOR.RUNE"
+                    amount: "2000000"
+                memo: "=:ZEC.ZEC:{{ addr_zec_cat }}"
+          actions:
+            - chain: "ZEC"
+              to_address: "{{ addr_zec_cat }}"
+              vault_pub_key: {{ pubkey_dog }}
+              coin:
+                asset: ZEC.ZEC
+                amount: "180417425"
+              memo: "OUT:1111111111111111111111111111111111111111111111111111111111111111"
+              max_gas:
+                - asset: ZEC.ZEC
+                  amount: "50000"
+                  decimals: "8"
+              gas_rate: "1"
+              in_hash: "1111111111111111111111111111111111111111111111111111111111111111"
+              clout_spent: "0"
+          out_txs:
+            - id: "2222222222222222222222222222222222222222222222222222222222222222"
+              chain: ZEC
+              from_address: {{ addr_zec_dog }}
+              to_address: "{{ addr_zec_cat }}"
+              coins:
+                - asset: ZEC.ZEC
+                  amount: "180417425"
+              gas:
+                - asset: ZEC.ZEC
+                  amount: "50000"
+              memo: "OUT:1111111111111111111111111111111111111111111111111111111111111111"
+---
+type: create-blocks
+count: 1
+---
+# Before migration: the voter is complete — one ZEC out_tx (the stale one) matches the action.
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/1111111111111111111111111111111111111111111111111111111111111111
+asserts:
+  - .actions|length == 1
+  - .out_txs|length == 1
+  - .out_txs[0]|.id == "2222222222222222222222222222222222222222222222222222222222222222"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+# Trigger the v130 store migration.
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.130.0"
+---
+type: create-blocks
+count: 3
+---
+# After migration: the stale ZEC out_tx is gone and a fresh outbound to the same
+# recipient for the same amount is queued.
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/1111111111111111111111111111111111111111111111111111111111111111
+asserts:
+  - .actions|length == 1
+  # stale outbound removed from OutTxs and from the consensus tx's out_hashes
+  - ((.out_txs // []) | map(select(.id == "2222222222222222222222222222222222222222222222222222222222222222")) | length) == 0
+  - ((.tx.out_hashes // []) | map(select(. == "2222222222222222222222222222222222222222222222222222222222222222")) | length) == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0]|.in_hash == "1111111111111111111111111111111111111111111111111111111111111111"
+  - .[0]|.chain == "ZEC"
+  - .[0]|.to_address == "{{ addr_zec_cat }}"
+  - .[0]|.coin.amount == "180417425"
+---
+# The stale outbound's coin+gas (180417425 + 50000) was credited back to the active
+# asgard, since it was never actually spent on the canonical ZEC chain.
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .|length == 1
+  - .[0].status == "ActiveVault"
+  - .[0].coins[]|select(.asset=="ZEC.ZEC")|.amount|tonumber == ${VAULT_ZEC_BALANCE} + 180467425
+---
+# Observe the replacement outbound being sent on ZEC.
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "3333333333333333333333333333333333333333333333333333333333333333"
+      chain: ZEC
+      from_address: {{ addr_zec_dog }}
+      to_address: "{{ addr_zec_cat }}"
+      coins:
+        - amount: "180417425"
+          asset: "ZEC.ZEC"
+      gas:
+        - amount: "50000"
+          asset: "ZEC.ZEC"
+          decimals: 8
+      memo: "OUT:1111111111111111111111111111111111111111111111111111111111111111"
+    gas_rate: "1"
+    block_height: 5
+    finalise_height: 5
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 2
+---
+# The queue is cleared and tx/details now shows the new outbound in out_txs.
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/1111111111111111111111111111111111111111111111111111111111111111
+asserts:
+  - .out_txs|length == 1
+  - .out_txs[0]|.id == "3333333333333333333333333333333333333333333333333333333333333333"
+  - .out_txs[0]|.chain == "ZEC"
+  - .out_txs[0]|.to_address == "{{ addr_zec_cat }}"
+  - .out_txs[0]|.coins[]|select(.asset=="ZEC.ZEC")|.amount == "180417425"
+---
+# After the replacement outbound is observed as sent, the vault is debited coin+gas again,
+# so the AddFunds credit and the real send net to zero: the ZEC balance returns to its
+# pre-migration value. This proves the re-send does not double-spend or leak funds.
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[0].coins[]|select(.asset=="ZEC.ZEC")|.amount|tonumber == ${VAULT_ZEC_BALANCE}

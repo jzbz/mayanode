@@ -1,0 +1,81 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-bch-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# a CACAO-side add with a legacy (BTC-format) BCH asset address is rejected
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "+:BCH.BCH:1EUXSxuUVy2PC5enGXR1a3yxbEjNWMHuem"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="refund")]|length == 1'
+  - .txs[].result.events[]|select(.type=="refund")|.reason|contains("is not a BCH address")
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BCH.BCH/liquidity_providers
+asserts:
+  - '[.[]|select(.cacao_address == "{{ addr_maya_fox }}")]|length == 0'
+---
+########################################################################################
+# the same add with a CashAddr asset address is pending on the asset side
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "+:BCH.BCH:{{ addr_bch_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BCH.BCH/liquidity_provider/{{ addr_maya_fox }}
+asserts:
+  - .asset == "BCH.BCH"
+  - .asset_address == "{{ addr_bch_fox }}"
+  - .pending_cacao == "10000000000"
+  - .units == "0"
+---
+# the asset side completes it
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: BCH
+    from_address: {{ addr_bch_fox }}
+    to_address: {{ addr_bch_dog }}
+    coins:
+      - amount: "10000000"
+        asset: "BCH.BCH"
+        decimals: 8
+    gas:
+      - amount: "300"
+        asset: "BCH.BCH"
+    memo: "+:BCH.BCH:{{ addr_maya_fox }}"
+  block_height: 1
+  finalise_height: 1
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BCH.BCH/liquidity_provider/{{ addr_maya_fox }}
+asserts:
+  - .pending_cacao == "0"
+  - .units|tonumber > 0

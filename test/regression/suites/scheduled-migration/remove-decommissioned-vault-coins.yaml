@@ -1,0 +1,438 @@
+{{ template "default-state.yaml" }}
+---
+# Set up state with KUJI/XRD residuals on both Active and Retiring asgards
+# plus a stale KUJI MIGRATE outbound queued in the TxOut store. The
+# scheduled migration body (regtest build of manager_scheduled_migration.go)
+# must, when the `ScheduledMigration` Mimir-controlled height is reached:
+#
+#   - Zero out KUJI.KUJI, KUJI.USK, XRD.XRD and XRD.XUSDC on every Active
+#     and Retiring vault while leaving every other asset untouched.
+#   - Drop every KUJI/XRD entry from the TxOut store so the outbound queue
+#     is clean (no death-loop candidates remain).
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+    mayachain:
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - KUJI
+            - XRD
+            - ETH
+            - DASH
+          coins:
+            - amount: "${INITIAL_BALANCE=100000000000}"
+              asset: KUJI.KUJI
+              decimals: "6"
+            - amount: "${INITIAL_BALANCE}"
+              asset: KUJI.USK
+              decimals: "6"
+            - amount: "${INITIAL_BALANCE}"
+              asset: XRD.XRD
+            - amount: "${INITIAL_BALANCE}"
+              asset: XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF
+            - amount: "${INITIAL_BALANCE}"
+              asset: ETH.ETH
+            - amount: "${INITIAL_BALANCE}"
+              asset: DASH.DASH
+          inbound_tx_count: "1"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          pub_key: tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          status: ActiveVault
+          type: AsgardVault
+        - block_height: "0"
+          chains:
+            - MAYA
+            - KUJI
+            - XRD
+            - ETH
+            - DASH
+          coins:
+            - amount: "${INITIAL_BALANCE}"
+              asset: KUJI.KUJI
+              decimals: "6"
+            - amount: "${INITIAL_BALANCE}"
+              asset: KUJI.USK
+              decimals: "6"
+            - amount: "${INITIAL_BALANCE}"
+              asset: XRD.XRD
+            - amount: "${INITIAL_BALANCE}"
+              asset: XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF
+            - amount: "${INITIAL_BALANCE}"
+              asset: ETH.ETH
+            - amount: "${INITIAL_BALANCE}"
+              asset: DASH.DASH
+          inbound_tx_count: "1"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx # also dog
+          pub_key: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8 # fox's pubkey
+          status: RetiringVault
+          type: AsgardVault
+      pools:
+        # KUJI/XRD pools that the migration MUST suspend, zero, and remove.
+        # Status is intentionally `Suspended` (the chains are decommissioned)
+        # and `balance_asset` carries the dust the helper must clean up.
+        # `pending_inbound_asset` is left at 0 so we don't have to seed
+        # matching LP records to satisfy PoolsInvariant — the same is true
+        # of `LP_units`. `balance_asset` is allowed to be lower than
+        # Σ vault.Coins[asset] (the invariant only flags "oversolvent").
+        - asset: KUJI.KUJI
+          decimals: "6"
+          status: Suspended
+          balance_cacao: "0"
+          balance_asset: "${POOL_DUST=42}"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+        - asset: KUJI.USK
+          decimals: "6"
+          status: Suspended
+          balance_cacao: "0"
+          balance_asset: "${POOL_DUST}"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+        - asset: XRD.XRD
+          status: Suspended
+          balance_cacao: "0"
+          balance_asset: "${POOL_DUST}"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+        - asset: XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF
+          status: Suspended
+          balance_cacao: "0"
+          balance_asset: "${POOL_DUST}"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+        # Control pool: ETH.ETH MUST be left untouched. All numeric fields
+        # are 0 so PoolsInvariant doesn't require matching LP / module-balance
+        # records — the only thing the test cares about is that the helper's
+        # chain/asset discriminator does not reach this record and that the
+        # `status` stays `Available` post-firing.
+        - asset: ETH.ETH
+          status: Available
+          balance_cacao: "0"
+          balance_asset: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+      tx_outs:
+        - height: "1"
+          tx_array:
+            - chain: KUJI
+              to_address: kujira126p9jcjcp2nx2v6f74gcfg6zlcfcwp40cjzlr0
+              vault_pub_key: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8
+              coin:
+                asset: KUJI.KUJI
+                amount: "6287500"
+                decimals: "6"
+              memo: "MIGRATE:1"
+              max_gas:
+                - asset: KUJI.KUJI
+                  amount: "300000"
+                  decimals: "6"
+              gas_rate: "3000"
+              in_hash: "0000000000000000000000000000000000000000000000000000000000000000"
+            - chain: ETH
+              to_address: "0x0000000000000000000000000000000000000001"
+              vault_pub_key: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8
+              coin:
+                asset: ETH.ETH
+                amount: "1000000000"
+              memo: "OUT:0000000000000000000000000000000000000000000000000000000000000001"
+              max_gas:
+                - asset: ETH.ETH
+                  amount: "1000000"
+              gas_rate: "1"
+              in_hash: "0000000000000000000000000000000000000000000000000000000000000001"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.129.3"
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Submit the ScheduledMigration mimir tx FIRST, before the pre-firing checks.
+#
+# Why this ordering matters: after a `create-blocks` step, Tendermint waits
+# `TIMEOUT_COMMIT` (1.5s) before starting the next consensus round. Once
+# that timeout fires, BeginBlocker holds the ABCI mutex waiting for a
+# `/newBlock` signal. Any subsequent `tx-*` op needs the ABCI connection
+# (account query + broadcast), so if multiple checks run in between and
+# push past `TIMEOUT_COMMIT`, the next tx deadlocks. `check` ops go
+# through REST/gRPC on port 1317 and bypass ABCI, so they're safe in any
+# number — they just need to come AFTER the tx, not before.
+#
+# Block-height arithmetic for this suite:
+#   op  effect                                               height after
+#   --  ---------------------------------------------------  ------------
+#   1   first create-blocks (above)                          1
+#   2   tx-mimir (below) + create-blocks (commits the mimir) 2
+#   3   create-blocks (still before scheduled height)        3
+#   4   create-blocks (still before scheduled height)        4
+#   5   create-blocks (FIRES — height == value)              5
+########################################################################################
+type: tx-mimir
+key: ScheduledMigration
+value: 5
+signer: {{ addr_maya_dog }}
+sequence: 0
+---
+# Pre-migration: every seeded balance is intact on both vaults; outbound queue
+# contains the seeded KUJI MIGRATE plus the unrelated ETH OUT. The mimir tx
+# is in the mempool but has not yet committed — these checks see block 1
+# state (mimir unset), which is what we want.
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="XRD.XRD")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="XRD.XRD")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == ${INITIAL_BALANCE}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  # The seeded KUJI MIGRATE must be visible at block 1 — that's what the
+  # helper will drop later. The unrelated ETH OUT is not asserted here:
+  # MAYA's own TxOutStore.EndBlock + LackSigning machinery may reschedule
+  # or clear non-targeted outbounds in the test harness, which is fine —
+  # the helper's chain/asset discriminator is verified by the vault-state
+  # assertions instead (ETH.ETH and DASH.DASH balances stay at
+  # ${INITIAL_BALANCE} post-migration).
+  - "[.[]|select(.chain==\"KUJI\")]|length == 1"
+---
+# Pre-migration: all four KUJI/XRD pools must be present with the seeded
+# dust, plus the control ETH.ETH pool is Available.
+#
+# We use the per-asset `/mayachain/pool/<asset>` endpoint here instead of
+# the list `/mayachain/pools` endpoint because `queryPools` skips any pool
+# with `LPUnits == 0` (querier.go:1587-1590) and our seed deliberately
+# leaves LP_units = 0 to keep PoolsInvariant happy without seeding LP
+# records. The singular endpoint has no such filter.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/KUJI.KUJI
+asserts:
+  - .asset == "KUJI.KUJI"
+  - .status == "Suspended"
+  - .balance_asset|tonumber == ${POOL_DUST}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/KUJI.USK
+asserts:
+  - .asset == "KUJI.USK"
+  - .status == "Suspended"
+  - .balance_asset|tonumber == ${POOL_DUST}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/XRD.XRD
+asserts:
+  - .asset == "XRD.XRD"
+  - .status == "Suspended"
+  - .balance_asset|tonumber == ${POOL_DUST}
+---
+type: check
+endpoint: "http://localhost:1317/mayachain/pool/XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF"
+asserts:
+  - .asset == "XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF"
+  - .status == "Suspended"
+  - .balance_asset|tonumber == ${POOL_DUST}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ETH.ETH
+asserts:
+  - .asset == "ETH.ETH"
+  - .status == "Available"
+---
+# Block 2 — commits the queued ScheduledMigration mimir tx (submitted right
+# after the initial create-blocks above to avoid the ABCI deadlock pattern).
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SCHEDULEDMIGRATION == 5
+---
+########################################################################################
+# Block 3 — still before the scheduled height. Vault state and queue must
+# remain untouched.
+########################################################################################
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${INITIAL_BALANCE}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  # Pre-firing: the seeded KUJI MIGRATE is still queued. (See the note on
+  # the earlier queue check for why we don't assert on the ETH OUT.)
+  - "[.[]|select(.chain==\"KUJI\")]|length == 1"
+---
+########################################################################################
+# Block 4 — one block before the scheduled height. Still untouched.
+########################################################################################
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == ${INITIAL_BALANCE}
+---
+########################################################################################
+# Block 5 — scheduled height reached. EndBlock at this height must invoke
+# processMigration → removeKujiXrdDecommissionedState, which zeros KUJI/XRD
+# vault coins and drops KUJI/XRD outbound entries.
+########################################################################################
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  # Active vault: KUJI/XRD assets zeroed; ETH/DASH untouched.
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="XRD.XRD")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == ${INITIAL_BALANCE}
+  # Retiring vault: KUJI/XRD assets zeroed; ETH/DASH untouched.
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.USK")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="XRD.XRD")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="ETH.ETH")|.amount|tonumber == ${INITIAL_BALANCE}
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="DASH.DASH")|.amount|tonumber == ${INITIAL_BALANCE}
+---
+# Outbound queue: KUJI/XRD entries must be gone. Non-targeted entries (ETH)
+# are not asserted here — they may be rescheduled or cleared by MAYA's own
+# TxOutStore.EndBlock + LackSigning machinery during the test, which is
+# unrelated to the helper. The helper's chain/asset discriminator is
+# verified by the vault-state assertions above (ETH.ETH and DASH.DASH
+# balances stay at ${INITIAL_BALANCE} post-migration).
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - "[.[]|select(.chain==\"KUJI\")]|length == 0"
+  - "[.[]|select(.chain==\"XRD\")]|length == 0"
+---
+# Pool records: control ETH.ETH pool is untouched (helper's chain/asset
+# discriminator is scoped to KUJI/XRD only). Verified via the singular
+# endpoint because the list endpoint hides pools with LP_units == 0.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ETH.ETH
+asserts:
+  - .asset == "ETH.ETH"
+  - .status == "Available"
+---
+# Individual pool lookups: the four targeted pools must 404 / return empty,
+# i.e. their .asset field is empty (Pool.IsEmpty()) since RemovePool deleted
+# the record.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/KUJI.KUJI
+status: 404
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/KUJI.USK
+status: 404
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/XRD.XRD
+status: 404
+---
+type: check
+endpoint: "http://localhost:1317/mayachain/pool/XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF"
+status: 404
+---
+# Sentinel set on the same firing block (regtest body sets it alongside the
+# kuji/xrd cleanup so the existing `scheduled-migration` suite keeps passing).
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SCHEDULEDMIGRATION == 5
+  - ."SCHEDULED-MIGRATION-SENTINEL" == 123
+---
+########################################################################################
+# Subsequent blocks must not re-fire the migration: vault state stays at zero
+# (no underflow) and the outbound queue stays clean.
+########################################################################################
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[]|select(.pub_key=="{{ pubkey_dog }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == 0
+  - .[]|select(.pub_key=="{{ pubkey_fox }}").coins[]|select(.asset=="KUJI.KUJI")|.amount|tonumber == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - "[.[]|select(.chain==\"KUJI\")]|length == 0"
+  - "[.[]|select(.chain==\"XRD\")]|length == 0"
+---
+# Pool records stay removed after blocks 6-7 — no re-creation by any of
+# MAYA's own pool-management machinery now that the chains are gone.
+# Each targeted pool's singular endpoint must still 404; the control
+# ETH.ETH pool is still present and Available.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/KUJI.KUJI
+status: 404
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/KUJI.USK
+status: 404
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/XRD.XRD
+status: 404
+---
+type: check
+endpoint: "http://localhost:1317/mayachain/pool/XRD.XUSDC-RESOURCE_RDX1T4UPR78GUUAPV5EPT7D7PTEKK9MQHY605ZGMS33MCSZEN8L9FAC8VF"
+status: 404
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ETH.ETH
+asserts:
+  - .asset == "ETH.ETH"
+  - .status == "Available"

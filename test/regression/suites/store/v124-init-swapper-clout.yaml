@@ -1,0 +1,41 @@
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  initial_height: "0"
+  app_state:
+    mayachain:
+      store_version: "123"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.123.0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .current == "1.123.0"
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.124.0"
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/tmaya1g98cy3n9mmjrpn0sxmn63lztelera37nrn4zh6
+asserts:
+  - .score == "1000000000"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/bc1qjc9l0lq26223072n6p3f6wusj0snp0m9w9xtyz
+asserts:
+  - .score == "500000000"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/clout/swap/0x429955635c4e0cf6c65d453f8c1d5e5ad0e1a0ee
+asserts:
+  - .score == "250000000"

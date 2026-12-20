@@ -1,0 +1,173 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-bch-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 3
+  - .[]|select(.asset == "BCH.BCH")|.status == "Available"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[]|select(.chain == "BCH")|.address == "{{ addr_bch_dog }}"
+  - .[]|select(.chain == "BCH")|.pub_key == "{{ pubkey_dog }}"
+---
+########################################################################################
+# swap BCH -> CACAO
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: BCH
+    from_address: {{ addr_bch_fox }}
+    to_address: {{ addr_bch_dog }}
+    coins:
+      - amount: "50000000"
+        asset: "BCH.BCH"
+        decimals: 8
+    gas:
+      - amount: "300"
+        asset: "BCH.BCH"
+    memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+  block_height: 1
+  finalise_height: 1
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber > 2500000000000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BCH.BCH
+asserts:
+  - .balance_asset|tonumber > 1000000000
+---
+########################################################################################
+# swap CACAO -> BCH, outbound to the CashAddr, observed with the same address
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "=:BCH.BCH:{{ addr_bch_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].in_hash == "{{ native_txid -1 }}"
+  - .[0].chain == "BCH"
+  - .[0].to_address == "{{ addr_bch_fox }}"
+  - .[0].coin.asset == "BCH.BCH"
+  - .[0].coin.amount == "${OUT_AMOUNT=1095557}"
+  - .[0].max_gas[0].asset == "BCH.BCH"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 2 }}'
+    chain: BCH
+    from_address: {{ addr_bch_dog }}
+    to_address: {{ addr_bch_fox }}
+    coins:
+      - amount: "${OUT_AMOUNT}"
+        asset: "BCH.BCH"
+        decimals: 8
+    gas:
+      - amount: "600"
+        asset: "BCH.BCH"
+    memo: "OUT:{{ native_txid -1 }}"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+########################################################################################
+# swaps to BCH with a BTC (bech32) or legacy (base58, same bytes as BTC)
+# destination are refunded
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 3 }}'
+    chain: BCH
+    from_address: {{ addr_bch_fox }}
+    to_address: {{ addr_bch_dog }}
+    coins:
+      - amount: "50000000"
+        asset: "BCH.BCH"
+        decimals: 8
+    gas:
+      - amount: "300"
+        asset: "BCH.BCH"
+    memo: "=:BCH.BCH:{{ addr_btc_fox }}"
+  block_height: 3
+  finalise_height: 3
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].in_hash == "{{ observe_txid 3 }}"
+  - .[0].to_address == "{{ addr_bch_fox }}"
+  - .[0].coin.asset == "BCH.BCH"
+  - .[0].memo|startswith("REFUND:")
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 4 }}'
+    chain: BCH
+    from_address: {{ addr_bch_fox }}
+    to_address: {{ addr_bch_dog }}
+    coins:
+      - amount: "50000000"
+        asset: "BCH.BCH"
+        decimals: 8
+    gas:
+      - amount: "300"
+        asset: "BCH.BCH"
+    memo: "=:BCH.BCH:1EUXSxuUVy2PC5enGXR1a3yxbEjNWMHuem"
+  block_height: 4
+  finalise_height: 4
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 2
+  - .[1].in_hash == "{{ observe_txid 4 }}"
+  - .[1].to_address == "{{ addr_bch_fox }}"
+  - .[1].memo|startswith("REFUND:")

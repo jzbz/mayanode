@@ -1,0 +1,112 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-sol-pool-state.yaml" }}
+---
+########################################################################################
+# SOL is activated at network version 1.136.0. With the only validator on 1.135.0 a SOL
+# observation fails ValidateBasic (code 6, as on a binary without SOL) and changes
+# nothing. Once the validator reports 1.136.0 the same observation is processed.
+########################################################################################
+type: state
+genesis:
+  app_state:
+    mayachain:
+      node_accounts:
+        - active_block_height: "0"
+          ip_address: 1.1.1.1
+          node_address: {{ addr_maya_dog }}
+          bond_address: {{ addr_maya_dog }}
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          signer_membership: []
+          status: Active
+          validator_cons_pub_key: tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3
+          version: "1.135.0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .current == "1.135.0"
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ sol_txid 1 }}"
+      chain: SOL
+      from_address: {{ addr_sol_fox }}
+      to_address: {{ addr_sol_dog }}
+      coins:
+        - amount: "100000000"
+          asset: "SOL.SOL"
+          decimals: 9
+      gas:
+        - amount: "500"
+          asset: "SOL.SOL"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/sol.sol
+asserts:
+  - .balance_asset == "10000000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 2500000000000000
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.136.0"
+---
+type: create-blocks
+count: 2
+---
+# the lowest active version is now 1.136.0 (the stored "current" follows later)
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .next == "1.136.0"
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ sol_txid 1 }}"
+      chain: SOL
+      from_address: {{ addr_sol_fox }}
+      to_address: {{ addr_sol_dog }}
+      coins:
+        - amount: "100000000"
+          asset: "SOL.SOL"
+          decimals: 9
+      gas:
+        - amount: "500"
+          asset: "SOL.SOL"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/sol.sol
+asserts:
+  - .balance_asset == "10100000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber > 2500000000000000

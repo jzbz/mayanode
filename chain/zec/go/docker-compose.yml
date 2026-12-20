@@ -1,0 +1,16 @@
+services:
+  zebra-regtest:
+    image: zfnd/zebra:${ZEBRA_TAG:-6.4.2}
+    container_name: ${ZEC_E2E_CONTAINER:-zebra-regtest-shielded-e2e}
+    ports:
+      - "18232:18232" # RPC port for regtest
+      - "18233:18233" # P2P port for regtest
+    volumes:
+      - "./docker-regtest-setup.sh:/home/zebra/docker-regtest-setup.sh"
+      - "../scripts/rpc.sh:/home/zebra/rpc.sh"
+    environment:
+      - ZCASH_NETWORK=regtest
+      - NU6_3_HEIGHT=${NU6_3_HEIGHT:-6}
+      - NU7_HEIGHT=${NU7_HEIGHT:-}
+      - INIT_BLOCKS=${INIT_BLOCKS:-150}
+    entrypoint: /home/zebra/docker-regtest-setup.sh

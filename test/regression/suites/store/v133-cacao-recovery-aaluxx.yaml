@@ -1,0 +1,358 @@
+{{ template "default-state.yaml" }}
+---
+########################################################################################
+# v133 CACAO recovery regression — AALUXX EXTENDED fixture (Bitol !853 !28
+# + zlyzol !853 review 2026-09-27 note 3913038505)
+#
+# Seeds a regtest-scaled mainnet-shape state and drives the REAL cut-apply
+# path in migrateStoreV133WithParams (SkipModelledCutApply=false,
+# SkipS9Invariants=false, SkipGapDerivation=false). Distinguished from the
+# minimal fixture at v133-cacao-recovery.yaml by the mimir V133TestExtended=1
+# which the regtest twin reads to select v133ExtendedRegtestParams().
+#
+# Modelled pools (mirror the mainnet three-shape spread):
+#   BTC.BTC (cacao-heavy, no asset cut): HaltBC 10,000 CACAO → Final 7,000
+#   ETH.ETH (asset-heavy): HaltBC 5,000 → Final 4,000, AssetSub 30_000_000
+#   ZEC.ZEC (cacao-add — mirrors mainnet ZEC gain): HaltBC 2,000 → Final 3,000
+# Plus one Staged-with-pending pool:
+#   BSC.BNB (Staged, BalanceCacao=0, BalanceAsset=0, PendingInboundCacao=100)
+# Plus the retiring ARB.LINK: BC 500 CACAO (LinkBCBurn), BA 100_000_000
+#
+# LP RECORDS per zlyzol 2026-09-27: each pool with LP_units>0 needs a matching
+# LP record whose units sum to pool.LP_units. BTC/ETH/ZEC each get one
+# LP_units=1 record (dog); BSC.BNB gets a pending-LP record with units=0 and
+# pending_cacao=100 matching pool.PendingInboundCacao. Without these the
+# pool-solvency invariant at keeper/v1/invariants.go:194 fires "oversolvent"
+# at block 1 and the migration never runs.
+#
+# Aggregate physical burn from Asgard = 3,000 CACAO (Σ Sub − Σ Add net)
+# + LinkBCBurn 500 CACAO = 3,500 CACAO base 35,000,000,000,000.
+# M = GAP + LinkBCBurn = (170e12 + 100 − 150e12) + 5e12 = 25e12 + 100 base.
+#
+# Post-migration Asgard-balance identity (zlyzol assertion target):
+#   sum(post) = BTC.BTC(7,000) + ETH.ETH(4,000) + ZEC.ZEC(3,000)
+#              + BSC.BNB(0 + PEND 100) = 14,000 CACAO base + 100 base
+#   = 140,000,000,000,100 base   ← YAML asserts this exact value.
+########################################################################################
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "150000000000000"
+              denom: cacao
+        - address: {{ addr_maya_fox }}
+          coins:
+            - amount: "1000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "132"
+      mimirs:
+        - key: HALTCHAINGLOBAL
+          value: "1"
+        - key: V133TestExtended
+          value: "1"
+      node_accounts:
+        - active_block_height: "0"
+          ip_address: 1.1.1.1
+          node_address: {{ addr_maya_dog }}
+          bond_address: {{ addr_maya_dog }}
+          bond: "5000000000000"
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          signer_membership: []
+          status: Active
+          validator_cons_pub_key: tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3
+          version: "1.132.0"
+          requested_to_leave: false
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "0"
+          providers:
+            - bond_address: {{ addr_maya_dog }}
+              bonded: true
+              reward: "0"
+      # Modelled pools (BTC.BTC / ETH.ETH / ZEC.ZEC) + Staged (BSC.BNB) + ARB.LINK
+      pools:
+        - asset: "BTC.BTC"
+          balance_cacao: "100000000000000"
+          balance_asset: "100"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "1"
+          synth_units: "0"
+          status: Available
+          decimals: "8"
+        - asset: "ETH.ETH"
+          balance_cacao: "50000000000000"
+          balance_asset: "100000000"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "1"
+          synth_units: "0"
+          status: Available
+          decimals: "8"
+        - asset: "ZEC.ZEC"
+          balance_cacao: "20000000000000"
+          balance_asset: "1000000"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "1"
+          synth_units: "0"
+          status: Available
+          decimals: "8"
+        - asset: "BSC.BNB"
+          balance_cacao: "0"
+          balance_asset: "0"
+          pending_inbound_cacao: "100"
+          pending_inbound_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          status: Staged
+          decimals: "8"
+        - asset: "ARB.LINK-0X0000000000000000000000000000000000000133"
+          balance_cacao: "5000000000000"
+          balance_asset: "100000000"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "3000000000"
+          synth_units: "0"
+          status: Available
+          decimals: "8"
+      liquidity_providers:
+        # Modelled-pool LP records (zlyzol 2026-09-27): each pool with
+        # LP_units>0 needs a matching LP whose Units sum to pool.LPUnits.
+        # dog is the node signer — reused as a nominal 1-unit LP so the
+        # pool-solvency invariant is satisfied at block 1. All three pools
+        # have LP_units=1 in genesis so a single 1-unit LP per pool matches.
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_maya_dog }}
+          units: "1"
+          pending_cacao: "0"
+          pending_asset: "0"
+          cacao_deposit_value: "1000000007"
+          asset_deposit_value: "333"
+          last_add_height: "1"
+        - asset: "ETH.ETH"
+          cacao_address: {{ addr_maya_dog }}
+          units: "1"
+          pending_cacao: "0"
+          pending_asset: "0"
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          last_add_height: "1"
+        - asset: "ZEC.ZEC"
+          cacao_address: {{ addr_maya_dog }}
+          units: "1"
+          pending_cacao: "0"
+          pending_asset: "0"
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          last_add_height: "1"
+        # BSC.BNB Staged-with-pending: matches the pool's pending_inbound_cacao
+        # so the pending-side check sums to pool.PendingInboundCacao. units=0
+        # since the pool hasn't matched the pending deposit yet.
+        - asset: "BSC.BNB"
+          cacao_address: {{ addr_maya_dog }}
+          units: "0"
+          pending_cacao: "100"
+          pending_asset: "0"
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          last_add_height: "1"
+        # ARB.LINK attacker + honest LPs — retiring pool.
+        - asset: "ARB.LINK-0X0000000000000000000000000000000000000133"
+          cacao_address: {{ addr_maya_fox }}
+          units: "2000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          cacao_deposit_value: "500000000"
+          asset_deposit_value: "50000000"
+          last_add_height: "1"
+        - asset: "ARB.LINK-0X0000000000000000000000000000000000000133"
+          cacao_address: {{ addr_maya_cat }}
+          units: "1000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          cacao_deposit_value: "250000000"
+          asset_deposit_value: "25000000"
+          last_add_height: "1"
+      trade_units:
+        - asset: "ARB~ETH"
+          units: "1000000000"
+          depth: "5000000000"
+      trade_accounts:
+        - asset: "ARB~ETH"
+          owner: {{ addr_maya_fox }}
+          units: "500000000"
+          last_add_height: "1"
+---
+type: create-blocks
+count: 3
+---
+# Precondition sanity: state seeded as expected.
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/HALTCHAINGLOBAL
+asserts:
+  - . == 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/V133TestExtended
+asserts:
+  - . == 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC
+asserts:
+  - .asset == "BTC.BTC"
+  - .balance_cacao == "100000000000000"
+---
+# Pre-migration total CACAO supply anchor — the delta assertion at the end
+# reads this value + the Aaluxx supply formula and computes the exact
+# post-migration total, so this is the load-bearing pre-image (any change
+# to default-state.yaml's supply must be reflected here + the post assert).
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/supply/cacao
+asserts:
+  - .amount.amount == "6651000000000000"
+---
+# Trigger the v133 store migration under the extended (Aaluxx) params.
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.133.0"
+---
+type: create-blocks
+count: 3
+---
+# S5d: ILP stays on (no ILP mimir written) ...
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/FullImpLossProtectionBlocks
+asserts:
+  - . == -1
+---
+# ... and every LP's deposit values (the ILP basis) keep 70%, rounded down.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC/liquidity_provider/{{ addr_maya_dog }}
+asserts:
+  - .cacao_deposit_value == "700000004"
+  - .asset_deposit_value == "233"
+---
+# S5e: minimum node bond lowered to 200,000 CACAO.
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/MinimumBondInRune
+asserts:
+  - . == 2000000000000000
+---
+# No per-pool ILP-DISABLED keys are written.
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/ILP-DISABLED-BTC.BTC
+asserts:
+  - . == -1
+---
+# ARB.LINK pool removed (S4 ragnarok).
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.LINK-0X0000000000000000000000000000000000000133
+status: 404
+---
+# BTC.BTC pool post-cut: BalanceCacao = HaltBC − CacaoSub = 7,000 CACAO base.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC
+asserts:
+  - .asset == "BTC.BTC"
+  - .balance_cacao == "70000000000000"
+  - .balance_asset == "100"
+---
+# ETH.ETH pool post-cut: BC=4,000 CACAO base; BA=100M − 30M = 70M.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ETH.ETH
+asserts:
+  - .asset == "ETH.ETH"
+  - .balance_cacao == "40000000000000"
+  - .balance_asset == "70000000"
+---
+# ZEC.ZEC pool post-cut: BC gains +1,000 CACAO → 3,000; BA drops 100_000.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ZEC.ZEC
+asserts:
+  - .asset == "ZEC.ZEC"
+  - .balance_cacao == "30000000000000"
+  - .balance_asset == "900000"
+---
+# BSC.BNB Staged pool untouched.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BSC.BNB
+asserts:
+  - .asset == "BSC.BNB"
+  - .balance_cacao == "0"
+  - .balance_asset == "0"
+  - .pending_inbound_cacao == "100"
+  - .status == "Staged"
+---
+# Asgard cacao balance after migration = pool_sum_after + pending
+#   = BTC(70e12) + ETH(40e12) + ZEC(30e12) + BSC.pending(100) = 140_000_000_000_100
+# Under the S9 sum invariant (Aaluxx): asgard_after ≡ pool_sum_after + PEND.
+# zlyzol 2026-09-27 asked for the explicit Asgard-balance assertion.
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_asgard }}
+asserts:
+  - ((.balances // []) | map(select(.denom == "cacao")) | .[0].amount // "0") | tonumber == 140000000000100
+---
+# Attacker CACAO burned to zero (S7).
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - ((.balances // []) | map(select(.denom == "cacao")) | .[0].amount // "0") | tonumber == 0
+---
+# Attacker trade account zeroed (S3).
+type: check
+endpoint: http://localhost:1317/mayachain/trade/account/{{ addr_maya_fox }}
+asserts:
+  - ((. // []) | map(select(.asset == "ARB~ETH")) | .[0].units // "0") | tonumber == 0
+---
+# Honest LP receives their CacaoDepositValue = 250,000,000 base as make-good (S8b).
+# cat starts with 2,500,000,000,000,000 cacao in default-state.yaml; after
+# make-good the balance is 2,500,000,250,000,000.
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - ((.balances // []) | map(select(.denom == "cacao")) | .[0].amount // "0") | tonumber == 2500000250000000
+---
+# Total CACAO supply post-migration (zlyzol 2026-09-27 point 4): explicit
+# supply-identity assertion, not just the S9 invariant inside the migration.
+#
+# Δsupply under Aaluxx:
+#   + M mint           = +25,000,000,000,100  (M = GAP + LinkBCBurn = 20e12+100 + 5e12)
+#   + K make-good mint =        +250,000,000  (honest LP CacaoDepositValue)
+#   − Y attacker burn  = −1,000,000,000,000   (fox seeded with 100 CACAO)
+#   − 30M burn         = −30,000,000,000,000  (regtest-scaled Σ Sub − Σ Add)
+#   − LinkBCBurn       = −5,000,000,000,000   (ARB.LINK halt BC)
+#   = −10,999,749,999,900 net
+#
+# supply_before = 6,651,000,000,000,000 (anchored above at the pre-migration
+# check). supply_after = 6,651,000,000,000,000 − 10,999,749,999,900
+#              = 6,640,000,250,000,100
+# Any regression in the mint amount, either burn, the make-good, or the Y
+# attacker burn shifts this number and this assert catches it.
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/supply/cacao
+asserts:
+  - .amount.amount == "6640000250000100"
+---
+# Attacker LP on ARB.LINK removed.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.LINK-0X0000000000000000000000000000000000000133/liquidity_provider/{{ addr_maya_fox }}
+asserts:
+  - .units == "0"
+  - .cacao_deposit_value == "0"
+  - .asset_deposit_value == "0"
+---
+# Honest LP on ARB.LINK removed.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.LINK-0X0000000000000000000000000000000000000133/liquidity_provider/{{ addr_maya_cat }}
+asserts:
+  - .units == "0"
+  - .cacao_deposit_value == "0"
+  - .asset_deposit_value == "0"

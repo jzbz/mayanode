@@ -1,0 +1,233 @@
+{{ template "default-state.yaml" }}
+---
+# Override state: set store_version to 129 and populate two pools (BTC.BTC and THOR.RUNE)
+# with LP positions representing the post-slash state from the v129 migration bug.
+#
+# The v129 RequeueDroppedXRD migration incorrectly triggered LP slashes at 5 blocks
+# because UnSafeAddTxOutItem stored outbounds at the migration block height, but the
+# outbound handler only searched voter.OutboundHeight + N*300. The mismatch caused
+# shouldSlash=true, reducing LP units and incorrectly inflating POL (Reserve module) units.
+#
+# The regtest v130 function restores:
+#   dog/BTC.BTC: 100_000_000 + 50_000_000 = 150_000_000 units (two separate block slashes)
+#   fox/THOR.RUNE: 200_000_000 units
+#
+# Pre-migration setup:
+#   BTC.BTC pool total LP_units = 1_000_000_000
+#     dog LP units = 400_000_000  (slashed — needs +150_000_000 restored)
+#     POL LP units = 600_000_000  (incorrectly inflated — needs -150_000_000 reduced)
+#   THOR.RUNE pool total LP_units = 500_000_000
+#     fox LP units = 100_000_000  (slashed — needs +200_000_000 restored)
+#     POL LP units = 400_000_000  (incorrectly inflated — needs -200_000_000 reduced)
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "5000000000000000"
+              denom: cacao
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "1000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "129"
+      node_accounts:
+        - active_block_height: "0"
+          ip_address: 1.1.1.1
+          node_address: {{ addr_maya_dog }}
+          bond_address: {{ addr_maya_dog }}
+          bond: "5000000000000"
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          signer_membership: []
+          status: Active
+          validator_cons_pub_key: tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3
+          version: "1.129.0"
+          requested_to_leave: false
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "0"
+          providers:
+            - bond_address: {{ addr_maya_dog }}
+              bonded: true
+              reward: "0"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - BTC
+            - THOR
+          coins: []
+          inbound_tx_count: "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_dog }}
+          status: ActiveVault
+          type: AsgardVault
+      pools:
+        - asset: BTC.BTC
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "${BTC_BALANCE=1000000000000000}"
+          balance_asset: "0"
+          LP_units: "${BTC_TOTAL_LP=1000000000}"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: THOR.RUNE
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "${RUNE_BALANCE=500000000000000}"
+          balance_asset: "0"
+          LP_units: "${RUNE_TOTAL_LP=500000000}"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+      liquidity_providers:
+        # dog LP in BTC.BTC — post-slash residual (150_000_000 units were incorrectly removed)
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "${DOG_BTC_PRE=400000000}"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          # Post-slash: all 400_000_000 remaining units are bonded to the dog node.
+          # The slash reduced both units and this bonded amount by 150_000_000.
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "${DOG_BTC_PRE}"
+        # Reserve (POL) LP in BTC.BTC — incorrectly inflated by 150_000_000 units
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_module_reserve }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "${POL_BTC_PRE=600000000}"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes: []
+        # fox LP in THOR.RUNE — post-slash residual (200_000_000 units were incorrectly removed)
+        - asset: "THOR.RUNE"
+          cacao_address: {{ addr_maya_fox }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "${FOX_RUNE_PRE=100000000}"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          # Post-slash: all 100_000_000 remaining units are bonded to the dog node.
+          # The slash reduced both units and this bonded amount by 200_000_000.
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "${FOX_RUNE_PRE}"
+        # Reserve (POL) LP in THOR.RUNE — incorrectly inflated by 200_000_000 units
+        - asset: "THOR.RUNE"
+          cacao_address: {{ addr_module_reserve }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "${POL_RUNE_PRE=400000000}"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes: []
+---
+type: create-blocks
+count: 1
+---
+# ── Before migration: verify initial state ───────────────────────────────────
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC/liquidity_providers
+asserts:
+  - .|length == 2
+  # dog starts at 400_000_000
+  - (map(select(.cacao_address == "{{ addr_maya_dog }}")) | .[0].units) == "${DOG_BTC_PRE}"
+  # Reserve (POL) starts at 600_000_000
+  - (map(select(.cacao_address == "{{ addr_module_reserve }}")) | .[0].units) == "${POL_BTC_PRE}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/THOR.RUNE/liquidity_providers
+asserts:
+  - .|length == 2
+  # fox starts at 100_000_000
+  - (map(select(.cacao_address == "{{ addr_maya_fox }}")) | .[0].units) == "${FOX_RUNE_PRE}"
+  # Reserve (POL) starts at 400_000_000
+  - (map(select(.cacao_address == "{{ addr_module_reserve }}")) | .[0].units) == "${POL_RUNE_PRE}"
+---
+# ── Trigger v130 migration ────────────────────────────────────────────────────
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.130.0"
+---
+type: create-blocks
+count: 2
+---
+# ── After migration: verify LP units are restored and POL units are reduced ───
+#
+# dog BTC.BTC: 400_000_000 + 100_000_000 + 50_000_000 = 550_000_000
+# POL BTC.BTC: 600_000_000 - 150_000_000              = 450_000_000
+# fox THOR.RUNE: 100_000_000 + 200_000_000             = 300_000_000
+# POL THOR.RUNE: 400_000_000 - 200_000_000             = 200_000_000
+# Pool LP_units are unchanged (units moved between LPs, not created/destroyed)
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC/liquidity_providers
+asserts:
+  - .|length == 2
+  - (map(select(.cacao_address == "{{ addr_maya_dog }}")) | .[0].units) == "${DOG_BTC_POST=550000000}"
+  - (map(select(.cacao_address == "{{ addr_module_reserve }}")) | .[0].units) == "${POL_BTC_POST=450000000}"
+  # Point 1: restored units are re-bonded to the dog node (not left as free/unbonded units),
+  # so CalcNodeLiquidityBond reports the node's full pre-slash bond.
+  - (map(select(.cacao_address == "{{ addr_maya_dog }}")) | .[0].bonded_nodes | length) == 1
+  - (map(select(.cacao_address == "{{ addr_maya_dog }}")) | .[0].bonded_nodes | .[0].units) == "${DOG_BTC_POST}"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/THOR.RUNE/liquidity_providers
+asserts:
+  - .|length == 2
+  - (map(select(.cacao_address == "{{ addr_maya_fox }}")) | .[0].units) == "${FOX_RUNE_POST=300000000}"
+  - (map(select(.cacao_address == "{{ addr_module_reserve }}")) | .[0].units) == "${POL_RUNE_POST=200000000}"
+  # Point 1: restored units are re-bonded to the dog node.
+  - (map(select(.cacao_address == "{{ addr_maya_fox }}")) | .[0].bonded_nodes | length) == 1
+  - (map(select(.cacao_address == "{{ addr_maya_fox }}")) | .[0].bonded_nodes | .[0].units) == "${FOX_RUNE_POST}"
+---
+# Pool total LP_units must be unchanged (compensation only redistributes, not creates)
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC
+asserts:
+  - .LP_units|tonumber == ${BTC_TOTAL_LP}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/THOR.RUNE
+asserts:
+  - .LP_units|tonumber == ${RUNE_TOTAL_LP}

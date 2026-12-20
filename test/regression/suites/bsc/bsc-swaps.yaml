@@ -1,0 +1,201 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-bsc-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+  - .[]|select(.asset == "BSC.BNB")|.status == "Available"
+---
+########################################################################################
+# inbound address: the BSC vault address is the EVM address of the vault key, and the
+# router comes from the vault; gas is quoted in centigwei
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[]|select(.chain == "BSC")|.address == "{{ addr_bsc_dog }}"
+  - .[]|select(.chain == "BSC")|.address == "{{ addr_eth_dog }}"
+  - .[]|select(.chain == "BSC")|.router == "0x17ab05351fc94a1a67bf3f56ddbb941ae6c63e25"
+  - .[]|select(.chain == "BSC")|.gas_rate_units == "centigwei"
+  - .[]|select(.chain == "BSC")|.gas_rate|tonumber > 0
+---
+########################################################################################
+# BSC.BNB -> BTC
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: BSC
+    from_address: {{ addr_bsc_fox }}
+    to_address: {{ addr_bsc_dog }}
+    coins:
+      - amount: "100000000"
+        asset: "BSC.BNB"
+        decimals: 8
+    gas:
+      - amount: "2100"
+        asset: "BSC.BNB"
+    memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+  block_height: 1
+  finalise_height: 1
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].in_hash == "{{ observe_txid 1 }}"
+  - .[0].chain == "BTC"
+  - .[0].to_address == "{{ addr_btc_fox }}"
+  - .[0].coin.asset == "BTC.BTC"
+  - .[0].coin.amount == "${BTC_OUT=7040371}"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 2 }}'
+    chain: BTC
+    from_address: {{ addr_btc_dog }}
+    to_address: {{ addr_btc_fox }}
+    coins:
+      - amount: "${BTC_OUT}"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10500"
+        asset: "BTC.BTC"
+    memo: "OUT:{{ observe_txid 1 }}"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BSC.BNB
+asserts:
+  - .balance_asset|tonumber > 1000000000
+---
+########################################################################################
+# CACAO -> BSC.BNB: outbound on BSC, max gas in BSC.BNB
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "=:BSC.BNB:{{ addr_bsc_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].in_hash == "{{ native_txid -1 }}"
+  - .[0].chain == "BSC"
+  - .[0].to_address == "{{ addr_bsc_fox }}"
+  - .[0].vault_pub_key == "{{ pubkey_dog }}"
+  - .[0].coin.asset == "BSC.BNB"
+  - .[0].coin.amount == "${BSC_OUT=1191409}"
+  - .[0].max_gas[0].asset == "BSC.BNB"
+  - .[0].max_gas[0].amount|tonumber > 0
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 3 }}'
+    chain: BSC
+    from_address: {{ addr_bsc_dog }}
+    to_address: {{ addr_bsc_fox }}
+    coins:
+      - amount: "${BSC_OUT}"
+        asset: "BSC.BNB"
+        decimals: 8
+    gas:
+      - amount: "2100"
+        asset: "BSC.BNB"
+    memo: "OUT:{{ native_txid -1 }}"
+  block_height: 3
+  finalise_height: 3
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+########################################################################################
+# a BSC destination must be a 0x address: BTC.BTC -> BSC.BNB to a BTC address refunds
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 4 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "5000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:BSC.BNB:{{ addr_btc_fox }}"
+  block_height: 4
+  finalise_height: 4
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].in_hash == "{{ observe_txid 4 }}"
+  - .[0].chain == "BTC"
+  - .[0].to_address == "{{ addr_btc_fox }}"
+  - .[0].memo|startswith("REFUND:")
+---
+########################################################################################
+# MAXGAS-BSC, the launch value, is accepted as a mimir. It does not cap the scheduled
+# max_gas: consensus slashes a BSC outbound that spends at or above it while its
+# max_gas was lower (x/mayachain TestHandleBSCMaxGasMimirSlashesOverspend).
+########################################################################################
+type: tx-mimir
+key: MAXGAS-BSC
+value: 1000000
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/MAXGAS-BSC
+asserts:
+  - . == 1000000

@@ -1,0 +1,313 @@
+type: env
+key: TEST_CASE
+value: "RequeueDanglingAction"
+---
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+    mayachain:
+      store_version: "126"
+      network_fees:
+        - chain: ZEC
+          transaction_fee_rate: "1"
+          transaction_size: "50000"
+        - chain: THOR
+          transaction_fee_rate: "2000000"
+          transaction_size: "1"
+      pools:
+        - LP_units: "10000000000000"
+          asset: ZEC.ZEC
+          balance_asset: "1000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+        - LP_units: "10000000000000"
+          asset: THOR.RUNE
+          balance_asset: "1000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+      liquidity_providers:
+        - asset: "ZEC.ZEC"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_zec_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+        - asset: "THOR.RUNE"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: {{ addr_thor_dog }}
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "10000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "10000000000000"
+          asset_deposit_value: "1000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "10000000000000"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ZEC
+            - THOR
+          coins:
+            - amount: "${VAULT_ZEC_BALANCE=1000000000000000}"
+              asset: ZEC.ZEC
+              decimals: "8"
+            - amount: "1000000000000000"
+              asset: THOR.RUNE
+              decimals: "8"
+          inbound_tx_count: "1"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          pub_key: tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          status: ActiveVault
+          type: AsgardVault
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.126.0"
+      mayanames:
+        - name: "dx"
+          expire_block_height: "74095531"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "MAYA.CACAO"
+          aliases:
+            - chain: "MAYA"
+              address: "{{ addr_maya_cat }}"
+            - chain: "ZEC"
+              address: "{{ addr_zec_cat }}"
+            - chain: "THOR"
+              address: "{{ addr_thor_cat }}"
+      observed_tx_in_voters:
+        - tx_id: "5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB"
+          height: "1"
+          tx:
+            status: "done"
+            block_height: "13466995"
+            signers: []
+            observed_pub_key: {{ pubkey_dog }}
+            keysign_ms: "0"
+            finalise_height: "13466996"
+            tx:
+              id: "5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB"
+              chain: "THOR"
+              from_address: {{ addr_thor_cat }}
+              to_address: {{ addr_thor_dog }}
+              coins:
+                - asset: "THOR.RUNE"
+                  amount: "47300000000"
+                  decimals: "8"
+              gas:
+                - asset: "THOR.RUNE"
+                  amount: "2000000"
+                  decimals: "8"
+              memo: "=:z:zs1p3kkmt8uzz6chtrdslu6sh944fp3uz8au4fq3ls9dc9cv2ldq8y5m3c89fdkk8ddp0lxyk06m2g:0/5/0:leo/lref:28/12"
+          txs:
+            - status: "done"
+              block_height: "13466995"
+              signers: []
+              observed_pub_key: {{ pubkey_dog }}
+              keysign_ms: "0"
+              finalise_height: "13466995"
+              tx:
+                id: "5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB"
+                chain: "THOR"
+                from_address: {{ addr_thor_cat }}
+                to_address: {{ addr_thor_dog }}
+                coins:
+                  - asset: "THOR.RUNE"
+                    amount: "47300000000"
+                    decimals: "8"
+                gas:
+                  - asset: "THOR.RUNE"
+                    amount: "2000000"
+                memo: "=:z:zs1p3kkmt8uzz6chtrdslu6sh944fp3uz8au4fq3ls9dc9cv2ldq8y5m3c89fdkk8ddp0lxyk06m2g:0/5/0:leo/lref:28/12"
+          actions: 
+            - chain: "ZEC"
+              to_address: "zs1p3kkmt8uzz6chtrdslu6sh944fp3uz8au4fq3ls9dc9cv2ldq8y5m3c89fdkk8ddp0lxyk06m2g"
+              vault_pub_key: {{ pubkey_dog }}
+              coin:
+                  asset: ZEC.ZEC
+                  amount: "180417425"
+              memo: OUT:5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+              max_gas:
+                - asset: ZEC.ZEC
+                  amount: "165000"
+                  decimals: "8"
+              gas_rate: "165000"
+              in_hash: 5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+              clout_spent: "0"
+            - chain: "MAYA"
+              to_address: maya190g83sh5hwvl7cdqej4ryry520apxey8x0v4sn
+              coin:
+                  asset: MAYA.CACAO
+                  amount: "63463076801"
+              memo: OUT:5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+              max_gas:
+                - asset: MAYA.CACAO
+                  amount: "0"
+                  decimals: "8"
+              gas_rate: "2000000000"
+              in_hash: 5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+              clout_spent: "0"
+            - chain: "MAYA"
+              to_address: maya1fmm88msl0kaydtyf582x3x0tz5nhlhyxt0m7kj
+              coin:
+                  asset: MAYA.CACAO
+                  amount: "26055569050"
+              memo: OUT:5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+              max_gas:
+                - asset: MAYA.CACAO
+                  amount: "0"
+                  decimals: "8"
+              gas_rate: "2000000000"
+              in_hash: 5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+              clout_spent: "0"
+          out_txs:
+            - id: '0000000000000000000000000000000000000000000000000000000000000000'
+              chain: MAYA
+              from_address: maya1g98cy3n9mmjrpn0sxmn63lztelera37n8yyjwl
+              to_address: maya190g83sh5hwvl7cdqej4ryry520apxey8x0v4sn
+              coins:
+                - asset: MAYA.CACAO
+                  amount: "63463076801"
+              gas:
+                - asset: MAYA.CACAO
+                  amount: "2000000000"
+              memo: OUT:5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+            - id: '0000000000000000000000000000000000000000000000000000000000000001'
+              chain: MAYA
+              from_address: maya1g98cy3n9mmjrpn0sxmn63lztelera37n8yyjwl
+              to_address: maya1fmm88msl0kaydtyf582x3x0tz5nhlhyxt0m7kj
+              coins:
+                - asset: MAYA.CACAO
+                  amount: "26055569050"
+              gas:
+                - asset: MAYA.CACAO
+                  amount: "2000000000"
+              memo: OUT:5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+
+          finalised_height: "13466995"
+          updated_vault: true
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+asserts:
+  - .finalised_height > 0
+  - .actions|length == 3
+  - .actions[]|select(.chain=="ZEC")|any
+  - .actions[]|select(.to_address=="zs1p3kkmt8uzz6chtrdslu6sh944fp3uz8au4fq3ls9dc9cv2ldq8y5m3c89fdkk8ddp0lxyk06m2g")
+  - .out_txs|length == 2
+  - ([.out_txs[] | select(.chain=="ZEC")] | length == 0)
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .|length == 1
+  - .[0].status == "ActiveVault"
+  - .[0].type == "AsgardVault"
+  - .[0].pub_key == "{{pubkey_dog}}"
+  - .[0].coins|length == 2
+  - .[0].coins[]|select(.asset=="ZEC.ZEC")|.amount|tonumber == ${VAULT_ZEC_BALANCE}
+---
+type: create-blocks
+count: 2
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.127.0"
+---
+type: create-blocks
+count: 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}  
+txs:
+- tx:
+    id: "5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB"
+    chain: ZEC
+    from_address: {{ addr_zec_dog }}
+    to_address: "t1bNTTjS2T4PsZ9PV6nPXMWYkNWkhK4pYor"
+    coins:
+      - amount: "${AMOUNT_OUT=180417425}"
+        asset: "ZEC.ZEC"
+    gas:
+      - amount: "75000"
+        asset: "ZEC.ZEC"
+        decimals: 8
+    memo: "OUT:5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB"
+  gas_rate: "1"
+  block_height: 5
+  finalise_height: 5
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[0].coins[]|select(.asset=="ZEC.ZEC")|.amount|tonumber <= ${VAULT_ZEC_BALANCE} - ${AMOUNT_OUT}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/details/5B27D8F834422C34C1AB9FF218ED662263AE3FFCB94F2B72A5D60CEA86747CAB
+asserts:
+  - .finalised_height > 0
+  - .actions|length == 3
+  - .actions[]|select(.chain=="ZEC")|any
+  - .actions[]|select(.to_address=="t1bNTTjS2T4PsZ9PV6nPXMWYkNWkhK4pYor")
+  - .out_txs|length == 3
+  - .out_txs[]|select(.chain=="ZEC")|.coins[]|select(.asset=="ZEC.ZEC")|.amount|tonumber == ${AMOUNT_OUT}

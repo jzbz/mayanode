@@ -1,0 +1,842 @@
+########################################################################################
+# Config
+########################################################################################
+
+# trunk-ignore-all(yamllint/empty-values)
+
+# CI_JOB_TOKEN is forwarded into image builds as a BuildKit secret so the
+# in-image `go mod download` can fetch the private tss-lib-private module.
+# Unset locally; the Dockerfile mounts are required=false so local builds work.
+secrets:
+  ci_job_token:
+    environment: CI_JOB_TOKEN
+
+volumes:
+  cli:
+  mayanode:
+  mayanode-cat:
+  mayanode-dog:
+  mayanode-fox:
+  mayanode-pig:
+  bifrost:
+  bifrost-cat:
+  bifrost-dog:
+  bifrost-fox:
+  bifrost-pig:
+  l1data:
+  l1keystore:
+  seqdata:
+  config:
+  tokenbridge-data:
+  cardano-data:
+  tron-shared:
+
+########################################################################################
+# Services
+########################################################################################
+
+services:
+  _mayachain: &mayachain-defaults
+    profiles:
+      - _
+    restart: unless-stopped
+    image: registry.gitlab.com/mayachain/mayanode:mocknet
+    build:
+      context: ../..
+      dockerfile: ./build/docker/Dockerfile
+      args:
+        TAG: mocknet
+      secrets:
+        - ci_job_token
+    environment: &mayachain-environment
+      NET: mocknet
+      CHAIN_ID: mayachain
+      SIGNER_NAME: mayachain
+      SIGNER_PASSWD: 1passw0rd1
+    logging: &logging
+      driver: "json-file"
+      options:
+        max-size: "256m"
+        max-file: "3"
+
+  ######################################################################################
+  # BASEChain
+  ######################################################################################
+
+  # ------------------------------ cli ------------------------------
+
+  cli:
+    profiles:
+      - _
+    build:
+      context: ../..
+      dockerfile: ./build/docker/cli/Dockerfile
+      secrets:
+        - ci_job_token
+    environment:
+      <<: *mayachain-environment
+      CHAIN_API: mayanode:1317
+      CHAIN_RPC: mayanode:26657
+      BTC_HOST: ${BTC_HOST:-bitcoin:18443}
+      BCH_HOST: ${BCH_HOST:-bitcoin-cash:28443}
+      ETH_HOST: ${ETH_HOST:-http://ethereum:8545}
+      ARB_HOST: ${ARB_HOST:-http://arbitrum:8547}
+      BSC_HOST: ${BSC_HOST:-http://binance-smart:8545}
+      XRD_HOST: ${XRD_HOST:-http://radix:3333/core}
+      THOR_HOST: ${THOR_HOST:-http://thorchain:26657}
+      THOR_GRPC_HOST: ${THOR_GRPC_HOST:-thorchain:9090}
+      THOR_GRPC_TLS: false
+      KUJI_HOST: ${KUJI_HOST:-http://kuji:26657}
+      ADA_HOST: ${ADA_HOST:-http://cardano:3631}
+      SOL_HOST: ${SOL_HOST:-http://solana:8899}
+    entrypoint: /bin/bash
+    command:
+      - --init-file
+      - /cli/bashrc
+    working_dir: /root
+    volumes:
+      - cli:/root
+      - "./cli/:/cli"
+
+  # ------------------------------ mayanode ------------------------------
+
+  mayanode: &mayanode
+    container_name: mayanode
+    <<: *mayachain-defaults
+    hostname: mayanode # required for genesis.sh
+    profiles:
+      - mayanode
+      - mocknet
+      - mocknet-cluster
+    depends_on:
+      - ethereum
+      - arbitrum
+      - binance-smart
+    environment: &mayanode-environment
+      <<: *mayachain-environment
+      NODES: 1
+      SEED: mayanode
+      SIGNER_SEED_PHRASE: "dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog fossil"
+      THOR_BLOCK_TIME: ${THOR_BLOCK_TIME:-5s}
+      THOR_API_LIMIT_COUNT: 100
+      THOR_API_LIMIT_DURATION: 1s
+      THORNODE_API_ENABLE: "true"
+      HARDFORK_BLOCK_HEIGHT: ${HARDFORK_BLOCK_HEIGHT:-}
+      NEW_GENESIS_TIME: ${NEW_GENESIS_TIME:-}
+      CHURN_MIGRATION_ROUNDS: 2
+      FUND_MIGRATION_INTERVAL: 30
+      SIGNING_TRANSACTION_PERIOD: 30
+    ports:
+      - 26657:26657
+      - 26656:26656
+      - 1317:1317
+      - 6060:6060
+    volumes:
+      - "../scripts:/docker/scripts"
+      - "./mocknet/xrd:/docker/mocknet/xrd"
+      - mayanode:/root/.mayanode
+    entrypoint: /docker/scripts/genesis.sh
+    command:
+      - mayanode
+      - start
+
+  # ------------------------------ bifrost ------------------------------
+
+  bifrost: &bifrost
+    container_name: bifrost
+    <<: *mayachain-defaults
+    profiles:
+      - mayanode
+      - mocknet
+      - mocknet-cluster
+      - bifrost
+      - validator
+    depends_on:
+      - bitcoin
+      - bitcoin-cash
+      - dash1
+      - ethereum
+      - binance-smart
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment: &bifrost-environment
+      <<: *mayachain-environment
+      CHAIN_API: mayanode:1317
+      CHAIN_RPC: mayanode:26657
+      MAYANODE_SERVICE_PORT_RPC: 26657
+      BNB_DISABLED: true
+      BTC_HOST: ${BTC_HOST:-bitcoin:18443}
+      BCH_HOST: ${BCH_HOST:-bitcoin-cash:28443}
+      BCH_DISABLED: ${BCH_DISABLED:-false}
+      DASH_HOST: ${DASH_HOST:-dash1:19898}
+      ZCASH_HOST: ${ZCASH_HOST:-zebra:18232}
+      ETH_HOST: ${ETH_HOST:-http://ethereum:8545}
+      ARB_HOST: ${ARB_HOST:-http://arbitrum:8547}
+      BSC_HOST: ${BSC_HOST:-http://binance-smart:8545}
+      XRD_HOST: ${XRD_HOST:-http://radix:3333/core}
+      KUJI_HOST: ${KUJI_HOST:-http://kuji:26657}
+      KUJI_GRPC_HOST: ${KUJI_GRPC_HOST:-kuji:9090}
+      KUJI_GRPC_TLS: false
+      ADA_HOST: ${ADA_HOST:-http://cardano:3631}
+      # TRON is opt-in: run with --profile tron and TRON_DISABLED=false
+      TRON_DISABLED: ${TRON_DISABLED:-true}
+      TRON_HOST: ${TRON_HOST:-http://tron:8090}
+      TRON_SOLIDITY_HOST: ${TRON_SOLIDITY_HOST:-http://tron:8091}
+      TRON_START_BLOCK_HEIGHT: ${TRON_START_BLOCK_HEIGHT:-1}
+      TRON_TRC20_FILE: /tron-shared/trc20.env
+      # SOL is disabled by default (activated at 1.136.0); mocknet runs it
+      SOL_HOST: ${SOL_HOST:-http://solana:8899}
+      SOL_DISABLED: ${SOL_DISABLED:-false}
+      THOR_API: thorchain:1317
+      THOR_HOST: ${THOR_HOST:-http://thorchain:26657}
+      THOR_GRPC_HOST: ${THOR_GRPC_HOST:-thorchain:9090}
+      THOR_GRPC_TLS: false
+      THOR_BLOCK_TIME: ${THOR_BLOCK_TIME:-5s}
+      BLOCK_SCANNER_BACKOFF: ${BLOCK_SCANNER_BACKOFF:-5s}
+      PEER: ${PEER:-}
+      BIFROST_METRICS_PPROF_ENABLED: "true"
+      BIFROST_SIGNER_BACKUP_KEYSHARES: "true"
+      BIFROST_SIGNER_RESCHEDULE_BUFFER_BLOCKS: "5"
+      BIFROST_SIGNER_AUTO_OBSERVE: "false"
+      BIFROST_SIGNER_KEYGEN_TIMEOUT: 30s
+      BIFROST_SIGNER_KEYSIGN_TIMEOUT: 30s
+
+      # EVM chain-id pin: 0 = built-in mocknet id (ETH 1337, ARB 412346); forked
+      # mocknets (tools/evm/run-mocknet-fork.sh) run hardhat on 31337
+      BIFROST_CHAINS_ETH_EXPECTED_CHAIN_ID: ${ETH_EXPECTED_CHAIN_ID:-0}
+      BIFROST_CHAINS_ARB_EXPECTED_CHAIN_ID: ${ARB_EXPECTED_CHAIN_ID:-0}
+      # BSC mock: geth dev node with its own chain id (build/docker/mocknet/bsc)
+      BIFROST_CHAINS_BSC_DISABLED: "false"
+      BIFROST_CHAINS_BSC_EXPECTED_CHAIN_ID: ${BSC_EXPECTED_CHAIN_ID:-1397}
+      # geth --dev finalizes ~32 blocks behind the head: use confirmations on mocknet
+      BIFROST_CHAINS_BSC_FINALITY: confirmations
+      BIFROST_CHAINS_BSC_CONFIRMATIONS: 2
+      BIFROST_CHAINS_BSC_BLOCK_SCANNER_WHITELIST_TOKENS: "0x52C84043CD9c865236f11d9Fc9F56aa003c1f922"
+
+      # set fixed gas rate for evm chains
+      BIFROST_CHAINS_ETH_BLOCK_SCANNER_FIXED_GAS_RATE: 20_000_000_000 # 20 gwei
+      BIFROST_CHAINS_ARB_BLOCK_SCANNER_FIXED_GAS_RATE: 100_000_000
+      BIFROST_CHAINS_ARB_BLOCK_SCANNER_MAX_GAS_LIMIT: 5_000_000
+      BIFROST_CHAINS_BSC_BLOCK_SCANNER_FIXED_GAS_RATE: 1_000_000_000 # 1 gwei
+      # force frequent solvency checks on mocknet ARB
+      BIFROST_CHAINS_ARB_SOLVENCY_BLOCKS: 2
+      BIFROST_CHAINS_BSC_SOLVENCY_BLOCKS: 2
+      # so we can read the asgard noop for btc pool
+      BIFROST_CHAINS_BTC_BLOCK_SCANNER_START_BLOCK_HEIGHT: 1
+      BIFROST_CHAINS_BCH_BLOCK_SCANNER_START_BLOCK_HEIGHT: 1
+      # scan from genesis to avoid missing early inbound txs
+      ADA_START_BLOCK_HEIGHT: 1
+      # shorter solana scan interval
+      BIFROST_CHAINS_SOL_BLOCK_SCANNER_SOLANA_SCAN_INTERVAL: 1s
+      # Enable InstantSend
+      BIFROST_CHAINS_DASH_INSTANT_SEND_ENABLED: "true"
+      BIFROST_CHAINS_DASH_INSTANT_SEND_USD_THRESHOLD: 100 # IS threshold $100
+    ports:
+      - 5040:5040
+      - 6040:6040
+      - 9000:9000
+    entrypoint: "bash /docker/scripts/bifrost.sh"
+    volumes:
+      - "../scripts:/docker/scripts"
+      - bifrost:/var/data/bifrost
+      - mayanode:/root/.mayanode
+      - tron-shared:/tron-shared:ro
+    # command: ["bifrost", "-p", "--log-level=info"]
+    command: ["bifrost", "-p", "--log-level=debug"]
+
+  # ------------------------------ midgard ------------------------------
+
+  midgard:
+    container_name: midgard
+    profiles:
+      - midgard
+    depends_on:
+      - midgard-db
+      - mayanode
+    image: registry.gitlab.com/mayachain/midgard:develop
+    restart: unless-stopped
+    environment:
+      MIDGARD_THORCHAIN_THOR_NODE_URL: http://mayanode:1317/mayachain
+      MIDGARD_THORCHAIN_TENDERMINT_URL: http://mayanode:26657/websocket
+      MIDGARD_TIMESCALE_HOST: midgard-db
+      MIDGARD_THORCHAIN_LAST_CHAIN_BACKOFF: ${THOR_BLOCK_TIME:-5s}
+    ports:
+      - 8080:8080
+    logging: *logging
+
+  midgard-db:
+    container_name: midgard-db
+    profiles:
+      - midgard
+    image: timescale/timescaledb:2.2.0-pg13
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=midgard
+      - POSTGRES_PASSWORD=password
+    command: postgres -c 'max_connections=250'
+    logging: *logging
+
+  ######################################################################################
+  # BASEChain Cluster
+  ######################################################################################
+
+  # ------------------------------ mayanodes ------------------------------
+
+  mayanode-cat:
+    <<: *mayanode
+    container_name: mayanode-cat
+    profiles:
+      - mayanode-cluster
+      - mocknet-cluster
+    ports: []
+    hostname: mayanode-cat
+    environment:
+      <<: *mayanode-environment
+      PEER: mayanode
+      SEED: mayanode-cat
+      SEEDS: mayanode,mayanode-fox,mayanode-pig
+      SIGNER_SEED_PHRASE: "cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat crawl"
+    volumes:
+      - "../scripts:/docker/scripts"
+      - mayanode-cat:/root/.mayanode
+    entrypoint: /docker/scripts/validator.sh
+
+  mayanode-dog:
+    <<: *mayanode
+    container_name: mayanode-dog
+    profiles:
+      - mayanode-cluster
+      - mocknet-cluster
+    ports: []
+    hostname: mayanode-dog
+    environment:
+      <<: *mayanode-environment
+      PEER: mayanode
+      SEED: mayanode-dog
+      SEEDS: mayanode,mayanode-fox,mayanode-pig
+      SIGNER_SEED_PHRASE: "dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog fossil"
+    volumes:
+      - "../scripts:/docker/scripts"
+      - mayanode-dog:/root/.mayanode
+    entrypoint: /docker/scripts/validator.sh
+
+  mayanode-fox:
+    <<: *mayanode
+    container_name: mayanode-fox
+    profiles:
+      - mayanode-cluster
+      - mocknet-cluster
+    ports: []
+    hostname: mayanode-fox
+    environment:
+      <<: *mayanode-environment
+      PEER: mayanode
+      SEED: mayanode-fox
+      SEEDS: mayanode,mayanode-cat,mayanode-pig
+      SIGNER_SEED_PHRASE: "fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox filter"
+    volumes:
+      - "../scripts:/docker/scripts"
+      - mayanode-fox:/root/.mayanode
+    entrypoint: /docker/scripts/validator.sh
+
+  mayanode-pig:
+    <<: *mayanode
+    container_name: mayanode-pig
+    profiles:
+      - mayanode-cluster
+      - mocknet-cluster
+    ports: []
+    hostname: mayanode-pig
+    environment:
+      <<: *mayanode-environment
+      PEER: mayanode
+      SEED: mayanode-pig
+      SEEDS: mayanode,mayanode-cat,mayanode-fox
+      SIGNER_SEED_PHRASE: "pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig quick"
+    volumes:
+      - "../scripts:/docker/scripts"
+      - mayanode-pig:/root/.mayanode
+    entrypoint: /docker/scripts/validator.sh
+
+  # ------------------------------ bifrosts ------------------------------
+
+  bifrost-cat:
+    <<: *bifrost
+    container_name: bifrost-cat
+    profiles:
+      - mayanode-cluster
+      - mocknet-cluster
+    environment:
+      <<: *bifrost-environment
+      PEER: bifrost
+      CHAIN_API: mayanode-cat:1317
+      CHAIN_RPC: mayanode-cat:26657
+      SIGNER_SEED_PHRASE: "cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat cat crawl"
+
+    ports:
+      - 5040
+      - 6040
+    volumes:
+      - "../scripts:/docker/scripts"
+      - bifrost-cat:/var/data/bifrost
+      - mayanode-cat:/root/.mayanode
+      - tron-shared:/tron-shared:ro
+    command: ["bifrost"]
+
+  bifrost-dog:
+    <<: *bifrost
+    container_name: bifrost-dog
+    profiles:
+      - mayanode-cluster
+      - mocknet-cluster
+    environment:
+      <<: *bifrost-environment
+      PEER: bifrost
+      CHAIN_API: mayanode-dog:1317
+      CHAIN_RPC: mayanode-dog:26657
+      SIGNER_SEED_PHRASE: "dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog dog fossil"
+
+    ports:
+      - 5040
+      - 6040
+    volumes:
+      - "../scripts:/docker/scripts"
+      - bifrost-dog:/var/data/bifrost
+      - mayanode-dog:/root/.mayanode
+      - tron-shared:/tron-shared:ro
+    command: ["bifrost"]
+
+  bifrost-fox:
+    <<: *bifrost
+    container_name: bifrost-fox
+    profiles:
+      - mayanode-cluster
+      - mocknet-cluster
+    environment:
+      <<: *bifrost-environment
+      PEER: bifrost
+      CHAIN_API: mayanode-fox:1317
+      CHAIN_RPC: mayanode-fox:26657
+      SIGNER_SEED_PHRASE: "fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox fox filter"
+
+    ports:
+      - 5040
+      - 6040
+    volumes:
+      - "../scripts:/docker/scripts"
+      - bifrost-fox:/var/data/bifrost
+      - mayanode-fox:/root/.mayanode
+      - tron-shared:/tron-shared:ro
+    command: ["bifrost"]
+
+  bifrost-pig:
+    <<: *bifrost
+    container_name: bifrost-pig
+    profiles:
+      - mayanode-cluster
+      - mocknet-cluster
+    environment:
+      <<: *bifrost-environment
+      PEER: bifrost
+      CHAIN_API: mayanode-pig:1317
+      CHAIN_RPC: mayanode-pig:26657
+      SIGNER_SEED_PHRASE: "pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig pig quick"
+
+    ports:
+      - 5040
+      - 6040
+    volumes:
+      - "../scripts:/docker/scripts"
+      - bifrost-pig:/var/data/bifrost
+      - mayanode-pig:/root/.mayanode
+      - tron-shared:/tron-shared:ro
+    command: ["bifrost"]
+
+  ######################################################################################
+  # Mock Clients
+  ######################################################################################
+
+  # ------------------------------ binance ------------------------------
+
+  binance:
+    container_name: bnb
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    image: registry.gitlab.com/mayachain/binance/mock-binance:latest
+    ports:
+      - 26660:26660
+
+  # ------------------------------ kuji ------------------------------
+
+  kuji:
+    container_name: kuji
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    image: registry.gitlab.com/mayachain/devops/node-launcher:kuji-daemon-1.1.0
+    volumes:
+      - "./mocknet:/mocknet"
+    environment:
+      BLOCK_TIME: ${BLOCK_TIME:-1s}
+    ports:
+      - "22257:26657"
+      - "9092:9090"
+      - "31317:1317"
+    entrypoint: /mocknet/kuji/init-kuji.sh
+
+  # ------------------------------ cardano ------------------------------
+
+  cardano:
+    container_name: cardano
+    user: "0:0"
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    image: registry.gitlab.com/mayachain/cardano-go:1e03a42e@sha256:998c303ce1785e156788aa738b3f7f335d242f6bdabb766c497981d9a905f307
+    environment:
+      ADA_MASTER_ADDR: ${ADA_MASTER_ADDR:-addr_test1vze3395j26tfwymgtmk4e26gmam7vaq9vyejtj0lkpj70rc20g9xv}
+      RPC_HOST: "0.0.0.0"
+      RPC_PORT: "3631"
+    ports:
+      - "3631:3631"
+      - "3000:3000"
+      - "3001:3001"
+    volumes:
+      - "./mocknet/cardano:/mocknet/cardano"
+      - cardano-data:/data
+    entrypoint: /mocknet/cardano/start-cardano.sh
+
+  # ------------------------------ solana ------------------------------
+
+  solana:
+    container_name: solana
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    restart: unless-stopped
+    # anzaxyz/agave:v2.3.8 (linux/amd64 only)
+    image: anzaxyz/agave:v2.3.8@sha256:49002815a7a5c163dab78d1dd134f0b43fc7b66efe4aa23ccfbb4278d2fafdbf
+    volumes:
+      - "./mocknet/solana:/mocknet"
+    entrypoint: /mocknet/entrypoint.sh
+    ports:
+      - 8899:8899
+      - 8900:8900
+    environment:
+      RPC_PORT: "8899"
+      # ed25519 address of the simulation master mnemonic
+      AIRDROP_ADDRESS: ${SOL_MASTER_ADDR:-AAH1XhfycX678et7Pjvwp1DMWnHpSP92wpJwV19MXHtX}
+      AIRDROP_AMOUNT: "10000"
+      LEDGER_SHRED_LIMIT: "100000"
+
+  # ------------------------------ thorchain ------------------------------
+
+  thorchain:
+    container_name: thor
+    image: registry.gitlab.com/mayachain/devops/node-launcher:thornode-daemon-mocknet-3.9.0
+    restart: unless-stopped
+    hostname: thorchain # required for genesis.sh
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    volumes:
+      - "./mocknet:/mocknet"
+    environment:
+      NET: mocknet
+      CHAIN_ID: thorchain
+      NODES: 1
+      SEED: thorchain
+      THOR_BLOCK_TIME: 5s
+      THORNODE_API_ENABLE: "true"
+      THOR_COSMOS_GRPC_ENABLE: "true"
+      SIGNER_NAME: thorchain
+      SIGNER_PASSWD: password
+      SIGNER_SEED_PHRASE: ${THOR_SIGNER_SEED_PHRASE:-}
+    ports:
+      - 26659:26657
+      - 26658:26656
+      - 1318:1317
+      - 6061:6060
+      - 9090:9090
+    entrypoint: /mocknet/thor/genesis.sh
+    command:
+      - thornode
+      - start
+      - --log_level
+      - info
+      - --log_format
+      - plain
+      - --rpc.laddr
+      - tcp://0.0.0.0:26657
+      - --p2p.laddr
+      - tcp://0.0.0.0:26656
+
+  # ------------------------------ bitcoin ------------------------------
+
+  bitcoin:
+    container_name: btc
+    user: root
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    image: registry.gitlab.com/mayachain/devops/node-launcher:bitcoin-daemon-26.2
+    restart: unless-stopped
+    environment:
+      BTC_MASTER_ADDR: ${BTC_MASTER_ADDR:-bcrt1qf4l5dlqhaujgkxxqmug4stfvmvt58vx2h44c39}
+      BLOCK_TIME: ${BLOCK_TIME:-1}
+    volumes:
+      - "./mocknet:/mocknet"
+    ports:
+      - 18443:18443
+      - 18444:18444
+    entrypoint: /mocknet/btc/start-btc.sh
+
+  # ------------------------------ bitcoin cash ------------------------------
+
+  bitcoin-cash:
+    container_name: bitcoin-cash
+    user: root
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    # upstream Bitcoin Cash Node 29.0.0, pinned by digest
+    image: zquestz/bitcoin-cash-node:29.0.0@sha256:ee7122e4e7a5b3d44b9fe1500256181c2473d5386f1c268e853ae37b2297e4ef
+    restart: unless-stopped
+    environment:
+      BCH_MASTER_ADDR: ${BCH_MASTER_ADDR:-qpxh73huzlhjfzcccr03zkpd9nd3wsasegmrreet72}
+      BLOCK_TIME: ${BCH_BLOCK_TIME:-${BLOCK_TIME:-1}}
+      RPC_PORT: 28443
+    volumes:
+      - "./mocknet/bch/start-bch.sh:/start-bch.sh"
+    ports:
+      - 28443:28443
+    entrypoint: /start-bch.sh
+
+  # ------------------------------ zebra ------------------------------
+
+  zebra:
+    container_name: zebra
+    user: root
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    image: zfnd/zebra:6.4.2
+    restart: unless-stopped
+    environment:
+      ZCASH_MASTER_ADDR: ${ZCASH_MASTER_ADDR:-tmGn7qKhnpbnwZPsaPt9XXAQz1Q3HAUCrwh}
+      BLOCK_TIME: ${ZEC_BLOCK_TIME:-${BLOCK_TIME:-1}}
+    volumes:
+      - "./mocknet/zec/start-zebra.sh:/home/zebra/start-zebra.sh"
+    ports:
+      - 18232:18232
+    entrypoint: /home/zebra/start-zebra.sh
+
+  # ------------------------------ dash ------------------------------
+
+  dash1:
+    container_name: dash-1
+    profiles:
+      - dash
+      - mocknet
+      - mocknet-cluster
+    hostname: dash1
+    image: registry.gitlab.com/mayachain/devops/node-launcher:dash-daemon-23.1.3
+    volumes:
+      - "./mocknet/dash:/mocknet"
+    environment:
+      BLOCK_TIME: ${DASH_BLOCK_TIME:-12}
+      BOOTSTRAP_BLOCK_TIME: ${DASH_BOOTSTRAP_BLOCK_TIME:-1}
+    entrypoint: "/mocknet/entrypoint-genesis.sh"
+    ports:
+      - "19898:19898"
+      - "28332:28332"
+
+  dash2:
+    container_name: dash-2
+    profiles:
+      - dash
+      - mocknet
+      - mocknet-cluster
+    hostname: dash2
+    image: registry.gitlab.com/mayachain/devops/node-launcher:dash-daemon-23.1.3
+    volumes:
+      - "./mocknet/dash:/mocknet"
+    environment:
+      BLOCK_TIME: ${DASH_BLOCK_TIME:-12}
+      BOOTSTRAP_BLOCK_TIME: ${DASH_BOOTSTRAP_BLOCK_TIME:-1}
+    entrypoint: "/mocknet/entrypoint-masternode.sh"
+
+  dash3:
+    container_name: dash-3
+    profiles:
+      - dash
+      - mocknet
+      - mocknet-cluster
+    hostname: dash3
+    image: registry.gitlab.com/mayachain/devops/node-launcher:dash-daemon-23.1.3
+    volumes:
+      - "./mocknet/dash:/mocknet"
+    environment:
+      BLOCK_TIME: ${DASH_BLOCK_TIME:-12}
+      BOOTSTRAP_BLOCK_TIME: ${DASH_BOOTSTRAP_BLOCK_TIME:-1}
+    entrypoint: "/mocknet/entrypoint-masternode.sh"
+
+  dash4:
+    container_name: dash-4
+    profiles:
+      - dash
+      - mocknet
+      - mocknet-cluster
+    hostname: dash4
+    image: registry.gitlab.com/mayachain/devops/node-launcher:dash-daemon-23.1.3
+    volumes:
+      - "./mocknet/dash:/mocknet"
+    environment:
+      BLOCK_TIME: ${DASH_BLOCK_TIME:-12}
+      BOOTSTRAP_BLOCK_TIME: ${DASH_BOOTSTRAP_BLOCK_TIME:-1}
+    entrypoint: "/mocknet/entrypoint-masternode.sh"
+
+  # Why we run 5 Dash nodes in mocknet:
+  #   - dash1 is a special "genesis/miner" node (see `/mocknet/entrypoint-genesis.sh`):
+  #       * mines the initial blocks and then continuously mines blocks
+  #       * activates sporks and waits for quorums to form
+  #       * funds & registers the masternodes (ProTx) and exposes RPC/ZMQ for Bifrost
+  #         (`DASH_HOST` defaults to `dash1:19898`)
+  #   - dash2..dash5 are the masternodes (see `/mocknet/entrypoint-masternode.sh`)
+  #     and we need 4 of them to form the regtest LLMQ used for InstantSend/ChainLocks
+  #     (e.g. `llmq_test` / `llmq_test_dip0024`).
+  #
+  # So `dash5` is the 4th masternode required for quorum.
+  dash5:
+    container_name: dash-5
+    profiles:
+      - dash
+      - mocknet
+      - mocknet-cluster
+    hostname: dash5
+    image: registry.gitlab.com/mayachain/devops/node-launcher:dash-daemon-23.1.3
+    volumes:
+      - "./mocknet/dash:/mocknet"
+    environment:
+      BLOCK_TIME: ${DASH_BLOCK_TIME:-12}
+      BOOTSTRAP_BLOCK_TIME: ${DASH_BOOTSTRAP_BLOCK_TIME:-1}
+    entrypoint: "/mocknet/entrypoint-masternode.sh"
+
+  # ------------------------------ ethereum ------------------------------
+
+  ethereum:
+    container_name: eth
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    image: ethereum/client-go:v1.16.3
+    restart: unless-stopped
+    environment:
+      ETH_BLOCK_TIME: ${ETH_BLOCK_TIME:-5}
+    ports:
+      - 8545:8545
+      - 8546:8546
+      - 8551:8551
+      - 30301:30301
+      - 30303:30303
+    volumes:
+      - "./mocknet/eth:/mocknet"
+    entrypoint: /mocknet/start-eth.sh
+
+  # ------------------------------ bsc ------------------------------
+  # BNB Smart Chain mock: upstream geth (same image as the ETH mock) on a custom
+  # genesis with chain id 1397, see mocknet/bsc/start-bsc.sh
+  binance-smart:
+    container_name: bsc
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    image: ethereum/client-go:v1.16.3@sha256:5cec65c0fc095dd77ce2bd41a4aff3b13846ffe8c5820805a232e1453f0660dd
+    restart: unless-stopped
+    environment:
+      BSC_BLOCK_TIME: ${BSC_BLOCK_TIME:-1}
+    ports:
+      - 8548:8545
+    volumes:
+      - "./mocknet/bsc:/mocknet"
+    entrypoint: /mocknet/start-bsc.sh
+
+  # ------------------------------ arbitrum ------------------------------
+  arbitrum:
+    container_name: arb
+    profiles:
+      - mocknet
+      - mocknet-cluster
+      - arbitrum
+    image: offchainlabs/nitro-node:v3.10.2-db30ef0
+    ports:
+      - "8547:8547"
+    volumes:
+      - "./mocknet/arb:/mocknet"
+    entrypoint:
+      - "/mocknet/start-arb.sh"
+
+  # ------------------------------ tron ------------------------------
+  # Opt-in (profile tron): a single java-tron witness serving the full-node
+  # (8090) and solidity (8091) HTTP APIs, and a one-shot TRC20 deployment whose
+  # address bifrost reads from tron-shared (TRON_TRC20_FILE).
+  tron:
+    container_name: tron
+    profiles:
+      - tron
+    restart: unless-stopped
+    image: registry.gitlab.com/thorchain/devops/node-launcher:tron-daemon-4.8.1@sha256:42e27da59e4ed10680d6538bcb153d61ab3a3117519377439bdebe6d1bc8cca2
+    entrypoint: /mocknet/tron-entrypoint.sh
+    volumes:
+      - "./mocknet/tron:/mocknet"
+    ports:
+      - 8090:8090
+      - 8091:8091
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          curl -sf -X POST localhost:8091/walletsolidity/getnowblock |
+          jq -e '.block_header.raw_data.number >= 5'
+      interval: 3s
+      timeout: 5s
+      retries: 120
+      start_period: 20s
+
+  tron-trc20:
+    container_name: tron-trc20
+    profiles:
+      - tron
+    image: python:3.12.11-slim@sha256:47ae396f09c1303b8653019811a8498470603d7ffefc29cb07c88f1f8cb3d19f
+    depends_on:
+      tron:
+        condition: service_healthy
+    environment:
+      TRON_HOST: http://tron:8090
+      TRON_SOLIDITY_HOST: http://tron:8091
+      OUT: /tron-shared/trc20.env
+    volumes:
+      - "./mocknet/tron:/mocknet:ro"
+      - tron-shared:/tron-shared
+    entrypoint: ["python3", "-I", "/mocknet/deploy-trc20.py"]
+
+  # -------------------------- radix -------------------------------------
+  radix:
+    container_name: xrd
+    profiles:
+      - mocknet
+      - mocknet-cluster
+    image: radixdlt/babylon-node:v1.3.0.2
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: "--enable-preview -server -Xms8g -Xmx8g  -XX:MaxDirectMemorySize=2048m -XX:+HeapDumpOnOutOfMemoryError -XX:+UseCompressedOops -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=jks -Djava.security.egd=file:/dev/urandom -DLog4jContextSelector=org.apache.logging.log4j.core.async.AsyncLoggerContextSelector"
+      RADIXDLT_LOG_LEVEL: info
+      RADIXDLT_NODE_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY="
+      RADIXDLT_HOST_IP_ADDRESS: "radix"
+      # Using a universe with a single initial validator
+      RADIXDLT_GENESIS_DATA: "/wYAAHNOYVBwWQAHAgCfdxlxngUUXCEGCgEACQEABQkHKAAAIQoJZAAAAAr0DRoICrgLCRsMCuCTBAUKFTQYoABAehDzWgUVMgEAIKAAAGSns7bgDTIWAAFWDVUuRAAYABBjLV7HaxWBDQHAICICAAEgIQEGIAchA//5e9V1Xu6kIEU6FDVSNdOC9kcvhWihiy8FehRgKXVWAQEBAWJ1APCVICECAgwEbmFtZSIAAQwTRGVmYXVsdCB2YWxpZGF0b3IgMQIMCGluZm9fdXJsIg0BDBhodHRwczovL3d3dy5yYWRpeGRsdC5jb22A0V2lblLuqlWNSPddLPYcqXQbJq7Y9QscHefNoU86AQIggAHR0ouStuhEmbg7B5fvUjVVPut+2qDOokPBEowv5zcgIQECIAchA//5dtEAASgACSEKAKBeSwE0oAAAAEDq7XRG0JwsnwwBKw0B4CAMCgx0cmFuc2Zlcl94cmQIcmFkaXN3YXAIbWV0YWRhdGERZnVuZ2libGVfcmVzb3VyY2UVbm9uX0IWAPBpHWFjY291bnRfYXV0aG9yaXplZF9kZXBvc2l0b3JzDmdsb2JhbF9uX293bmVkJm5vbl9mdW5naWJsZV9yZXNvdXJjZV93aXRoX3JlbW90ZV90eXBlGWt2X3N0b3JlX3dpdGhfcmVtb3RlXwEaPA9tYXhfdHJhbnNhY3Rpb24="
+      RADIXDLT_NETWORK_SEEDS_REMOTE: ""
+    ports:
+      - 3333:3333
+      - 3334:3334

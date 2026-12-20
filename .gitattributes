@@ -1,0 +1,8 @@
+# Use the "ours" merge strategy for all tracked regression test outputs.
+# This avoids hundreds of conflicts when rebasing feature branches.
+# Requires one-time setup: git config merge.ours.driver true
+test/regression/mnt/** merge=ours
+lib/libzec.a filter=lfs diff=lfs merge=lfs -text
+lib/sim/libzec.a filter=lfs diff=lfs merge=lfs -text
+lib/libradix_engine_toolkit_uniffi.a filter=lfs diff=lfs merge=lfs -text
+lib/libradix_engine_toolkit_uniffi.a.v2.0.1 filter=lfs diff=lfs merge=lfs -text

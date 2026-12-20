@@ -1,0 +1,24 @@
+services:
+  zebra-regtest:
+    image: zfnd/zebra:${ZEBRA_TAG:-6.4.2}
+    container_name: zebra-regtest-e2e
+    ports:
+      - "18232:18232" # RPC port for regtest
+      - "18233:18233" # P2P port for regtest
+    volumes:
+      - "./regtest-setup.sh:/home/zebra/regtest-setup.sh"
+      - "../scripts/rpc.sh:/home/zebra/rpc.sh"
+    environment:
+      - ZCASH_NETWORK=regtest
+      # Default 6; the Ironwood boundary e2e starts the stack with
+      # NU6_3_HEIGHT=150 so Orchard funding lands pre-activation.
+      - NU6_3_HEIGHT=${NU6_3_HEIGHT:-6}
+      # Unset by default. The NU7 boundary e2e sets it (with ZEBRA_TAG >= 7.0.0-rc.0).
+      - NU7_HEIGHT=${NU7_HEIGHT:-}
+      # Miner address. Default is the JS test key; the Rust Ironwood e2e
+      # overrides it with the address derived from its own mnemonic.
+      - ZCASH_MASTER_ADDR=${ZCASH_MASTER_ADDR:-tmUzzEDRjvE3QC8RBUFD7DTi5LLL4zAEvKW}
+      # Startup pre-mine count; the Ironwood e2e uses a low value so its
+      # funding phase happens before the late NU6.3 activation.
+      - INIT_BLOCKS=${INIT_BLOCKS:-150}
+    entrypoint: /home/zebra/regtest-setup.sh

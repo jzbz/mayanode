@@ -1,0 +1,136 @@
+{{ template "default-state.yaml" }}
+---
+########################################################################################
+# The only active node runs 1.135.0, so the network version is 1.135.0 and BSC is not
+# activated: the genesis vault is built from the 1.135 chain list (no BSC) and every
+# BSC predicate answers as for a chain this binary does not know.
+########################################################################################
+type: state
+genesis:
+  app_state:
+    mayachain:
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.135.0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .current == "1.135.0"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .|length == 9
+  - '[.[]|select(.chain == "BSC")]|length == 0'
+---
+########################################################################################
+# 1.135.0: a BSC observation fails ValidateBasic (the vault has no BSC address) and
+# never lands, exactly as on a 1.135 binary
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: BSC
+    from_address: {{ addr_bsc_fox }}
+    to_address: {{ addr_bsc_dog }}
+    coins:
+      - amount: "100000000"
+        asset: "BSC.BNB"
+        decimals: 8
+    gas:
+      - amount: "2100"
+        asset: "BSC.BNB"
+    memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+  block_height: 1
+  finalise_height: 1
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/auth/accounts/{{ addr_maya_dog }}
+asserts:
+  - (.result.value.sequence // "0") == "0"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/{{ observe_txid 1 }}
+status: 404
+asserts:
+  - .error|length > 0
+---
+########################################################################################
+# 1.135.0: a swap to BSC.BNB is refunded (no such pool), with no BSC outbound
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "=:BSC.BNB:{{ addr_bsc_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.chain == "BSC")]|length == 0'
+---
+########################################################################################
+# the node upgrades: the network reaches 1.136.0 and BSC is activated
+########################################################################################
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.136.0"
+---
+type: create-blocks
+count: 2
+---
+# the lowest active node version, which drives BeginBlock (and the chain-activation
+# table), is now 1.136.0; the observation below can only pass ValidateBasic if BSC is
+# activated
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .next == "1.136.0"
+---
+########################################################################################
+# 1.136.0: the same observation is accepted. The vault predates the activation, so it
+# does not list BSC (that takes a churn): the inbound is recorded and, as there is no
+# BSC.BNB pool, refunded on BSC from the observing vault.
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: BSC
+    from_address: {{ addr_bsc_fox }}
+    to_address: {{ addr_bsc_dog }}
+    coins:
+      - amount: "100000000"
+        asset: "BSC.BNB"
+        decimals: 8
+    gas:
+      - amount: "2100"
+        asset: "BSC.BNB"
+    memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/tx/{{ observe_txid 1 }}
+asserts:
+  - .observed_tx.tx.chain == "BSC"
+  - .observed_tx.tx.coins[0].asset == "BSC.BNB"

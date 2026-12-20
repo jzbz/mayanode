@@ -1,0 +1,125 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-big-pool-state.yaml" }}
+---
+########################################################################################
+# A large collector balance is paid to the preferred asset as a streaming swap.
+# ETH.ETH pool depth is 10,000 CACAO and STREAMINGSWAPMINBPFEE is 1000 (10%), so
+# the minimum sub-swap is 1,000 CACAO and the ~5,001 CACAO payout streams in 5
+# sub-swaps.
+########################################################################################
+type: state
+genesis:
+  app_state:
+    mayachain:
+      mimirs:
+        - key: PREFERREDASSETOUTBOUNDFEEMULTIPLIER
+          value: "1"
+        - key: STREAMINGSWAPMINBPFEE
+          value: "1000"
+      mayanames:
+        - name: few
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "ETH.ETH"
+          aliases:
+            - chain: MAYA
+              address: {{ addr_maya_cat }}
+            - chain: ETH
+              address: {{ addr_eth_cat }}
+      affiliate_collectors:
+        - name: few
+          cacao_amount: "${AFFCOLL_BALANCE=50000000000000}"
+      affiliate_collector_module: "${AFFCOLL_BALANCE}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .affiliate_collector_cacao == "${AFFCOLL_BALANCE}"
+---
+# A 100 CACAO swap to BTC pays few 1% of the BTC outbound. That fee converts
+# to CACAO in the next block, credits few's collector and triggers the payout,
+# whose first sub-swap runs in the block after.
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1000000000000"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}::few:100"
+---
+type: create-blocks
+count: 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .affiliate_collector_cacao|tonumber == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/swaps/streaming
+asserts:
+  - .|length == 1
+  - .[0].deposit|tonumber > ${AFFCOLL_BALANCE}
+  - .[0].deposit|tonumber < ${AFFCOLL_BALANCE} + 20000000000
+  - .[0].source_asset == "MAYA.CACAO"
+  - .[0].target_asset == "ETH.ETH"
+  - .[0].destination == "{{ addr_eth_cat }}"
+  - .[0].interval == 1
+  - .[0].quantity == 5
+  - .[0].count == 1
+  - (.[0].in|tonumber) == ((.[0].deposit|tonumber) / 5 | floor)
+  - .[0].failed_swaps|length == 0
+---
+# no payout before the stream completes
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[] | select(.coin.asset == "ETH.ETH")] | length == 0'
+  - '[.[] | select(.coin.asset == "BTC.BTC" and .to_address == "{{ addr_btc_fox }}")] | length == 1'
+---
+type: create-blocks
+count: 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/swaps/streaming
+asserts:
+  - .|length == 1
+  - .[0].count == 4
+  - (.[0].in|tonumber) == ((.[0].deposit|tonumber) / 5 | floor) * 4
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[] | select(.coin.asset == "ETH.ETH")] | length == 0'
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/swaps/streaming
+asserts:
+  - .|length == 0
+---
+# one outbound to the alias for the whole stream
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[] | select(.coin.asset == "ETH.ETH")] | length == 1'
+  - '[.[] | select(.coin.asset == "ETH.ETH")][0].to_address == "{{ addr_eth_cat }}"'
+  - '[.[] | select(.coin.asset == "ETH.ETH")][0].coin.amount|tonumber > 0'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/few
+asserts:
+  - .affiliate_collector_cacao|tonumber == 0
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[] | select(.coin.asset == "ETH.ETH")] | length == 1'

@@ -1,0 +1,1505 @@
+[
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 1,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "last_results_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": []
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 2,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "C867BABC741669497A43941D5D7E649119A15CD969CA4635D4B771565FA231C4",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "E9660DE8ABE6C25E5E7D4F6A3D16DE8D7D9A996E45A38F50D537F7793D48B9EF",
+      "last_results_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "B103151DC15BE1F26C3813113BA34BF9B7807EE5EEB7088E67E7410F4B7B496A",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "Aw/2MBvAhnLEifCInxlpTjCXxV0I/nE8pI5jNI+Zblx6"
+                },
+                "sequence": "0"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "HaltSigning",
+                "signer": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+                "value": "1"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "z/ZaV+/BRUcT2wL5t00iF0sUAQhq1OsTbAGo0mH7CMRUisSyumgm9PDKtfIJfZlczao/I9gLtxh/W8BgFRR5+A=="
+          ]
+        },
+        "result": {
+          "code": 0,
+          "data": "\n\u0011\n\u000f/types.MsgMimir",
+          "log": "[{\"events\":[{\"type\":\"bond\",\"attributes\":[{\"key\":\"amount\",\"value\":\"2000000000\"},{\"key\":\"bond_type\",\"value\":\"\\u0003\"},{\"key\":\"asset\",\"value\":\"MAYA.CACAO\"},{\"key\":\"id\",\"value\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"key\":\"chain\"},{\"key\":\"from\"},{\"key\":\"to\",\"value\":\"node:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\\nstatus:Active\\nnode pubkeys:\\n\\tsecp256k1: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8\\n\\ted25519: \\n\\nvalidator consensus pub key:tmayacpub1zcjduepqsukty8qkyj4wfrpc8he2hl9fc8m06cfz8ex3ddspzzufw93xxhqqlgz0gu\\nreward:0\\nversion:1.999.0\\nbond address:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\\nrequested to leave:false\\naztec address\\n\"},{\"key\":\"coin\"},{\"key\":\"memo\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"set_mimir_attr\"},{\"key\":\"sender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"}]},{\"type\":\"set_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"HALTSIGNING\"},{\"key\":\"value\",\"value\":\"1\"}]},{\"type\":\"set_node_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"HALTSIGNING\"},{\"key\":\"value\",\"value\":\"1\"},{\"key\":\"address\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"sender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]}]}]",
+          "gas_wanted": "0",
+          "gas_used": "97557",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn/0",
+              "type": "tx"
+            },
+            {
+              "signature": "z/ZaV+/BRUcT2wL5t00iF0sUAQhq1OsTbAGo0mH7CMRUisSyumgm9PDKtfIJfZlczao/I9gLtxh/W8BgFRR5+A==",
+              "type": "tx"
+            },
+            {
+              "action": "set_mimir_attr",
+              "type": "message"
+            },
+            {
+              "amount": "2000000000cacao",
+              "spender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "coin_spent"
+            },
+            {
+              "amount": "2000000000cacao",
+              "receiver": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "type": "coin_received"
+            },
+            {
+              "amount": "2000000000cacao",
+              "recipient": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "sender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "transfer"
+            },
+            {
+              "sender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "message"
+            },
+            {
+              "address": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "key": "HALTSIGNING",
+              "type": "set_node_mimir",
+              "value": "1"
+            },
+            {
+              "amount": "2000000000",
+              "asset": "MAYA.CACAO",
+              "bond_type": "\u0003",
+              "chain": "",
+              "coin": "",
+              "from": "",
+              "id": "0000000000000000000000000000000000000000000000000000000000000000",
+              "memo": "",
+              "to": "node:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\nstatus:Active\nnode pubkeys:\n\tsecp256k1: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8\n\ted25519: \n\nvalidator consensus pub key:tmayacpub1zcjduepqsukty8qkyj4wfrpc8he2hl9fc8m06cfz8ex3ddspzzufw93xxhqqlgz0gu\nreward:0\nversion:1.999.0\nbond address:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\nrequested to leave:false\naztec address\n",
+              "type": "bond"
+            },
+            {
+              "key": "HALTSIGNING",
+              "type": "set_mimir",
+              "value": "1"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 3,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "BB3A8FAEACFAC730D0696433A1DB0224A3FBE53AAA0D2C1B0FF07C19A213E604",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "1E7034B7FB349BA5DA4FB24250E563A4063A07C78D0D5693CBDB94122B4CF353",
+      "last_results_hash": "F9E8488CB98DAD1F7859DE095D955993B1A9B30E1B65116CA2940B71B7914B9B",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "02037CFC4EF68633318D46590EAA79B8E5E22B3E2CA12B27104153CCACC293EF",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "Aw/2MBvAhnLEifCInxlpTjCXxV0I/nE8pI5jNI+Zblx6"
+                },
+                "sequence": "1"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "OperationalVotesMin",
+                "signer": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+                "value": "3"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "MvgX+tcLD8gRO7fD6+rCezdiQfE5M5zzPRZGVXU5bncQUfO0bjale8lg1hZvmE2WZwFYOz8oDBtbHJ1QFWpdhQ=="
+          ]
+        },
+        "result": {
+          "code": 0,
+          "data": "\n\u0011\n\u000f/types.MsgMimir",
+          "log": "[{\"events\":[{\"type\":\"bond\",\"attributes\":[{\"key\":\"amount\",\"value\":\"2000000000\"},{\"key\":\"bond_type\",\"value\":\"\\u0003\"},{\"key\":\"asset\",\"value\":\"MAYA.CACAO\"},{\"key\":\"id\",\"value\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"key\":\"chain\"},{\"key\":\"from\"},{\"key\":\"to\",\"value\":\"node:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\\nstatus:Active\\nnode pubkeys:\\n\\tsecp256k1: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8\\n\\ted25519: \\n\\nvalidator consensus pub key:tmayacpub1zcjduepqsukty8qkyj4wfrpc8he2hl9fc8m06cfz8ex3ddspzzufw93xxhqqlgz0gu\\nreward:0\\nversion:1.999.0\\nbond address:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\\nrequested to leave:false\\naztec address\\n\"},{\"key\":\"coin\"},{\"key\":\"memo\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"set_mimir_attr\"},{\"key\":\"sender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"}]},{\"type\":\"set_node_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"OPERATIONALVOTESMIN\"},{\"key\":\"value\",\"value\":\"3\"},{\"key\":\"address\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"sender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]}]}]",
+          "gas_wanted": "0",
+          "gas_used": "84683",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn/1",
+              "type": "tx"
+            },
+            {
+              "signature": "MvgX+tcLD8gRO7fD6+rCezdiQfE5M5zzPRZGVXU5bncQUfO0bjale8lg1hZvmE2WZwFYOz8oDBtbHJ1QFWpdhQ==",
+              "type": "tx"
+            },
+            {
+              "action": "set_mimir_attr",
+              "type": "message"
+            },
+            {
+              "amount": "2000000000cacao",
+              "spender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "coin_spent"
+            },
+            {
+              "amount": "2000000000cacao",
+              "receiver": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "type": "coin_received"
+            },
+            {
+              "amount": "2000000000cacao",
+              "recipient": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "sender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "transfer"
+            },
+            {
+              "sender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "message"
+            },
+            {
+              "address": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "key": "OPERATIONALVOTESMIN",
+              "type": "set_node_mimir",
+              "value": "3"
+            },
+            {
+              "amount": "2000000000",
+              "asset": "MAYA.CACAO",
+              "bond_type": "\u0003",
+              "chain": "",
+              "coin": "",
+              "from": "",
+              "id": "0000000000000000000000000000000000000000000000000000000000000000",
+              "memo": "",
+              "to": "node:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\nstatus:Active\nnode pubkeys:\n\tsecp256k1: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8\n\ted25519: \n\nvalidator consensus pub key:tmayacpub1zcjduepqsukty8qkyj4wfrpc8he2hl9fc8m06cfz8ex3ddspzzufw93xxhqqlgz0gu\nreward:0\nversion:1.999.0\nbond address:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\nrequested to leave:false\naztec address\n",
+              "type": "bond"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 4,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "6CDB9A3362AE57B1A06CC6123C064DA0FF7E4BC52E953290A0BECDB3D013B8A9",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "52A58149BF804F5556F2C117FEFE854B3AA5462C7247F2AF7371E35887FFC324",
+      "last_results_hash": "314E0254D8451B70C117BF864D4E6E5A2623DF95BE3C4DC8D8D9F02D80BC7041",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "AFF9C4939B2D43F1C5FCE456EAC9D6D78FF0B638570FF7AAAA137318F4EE17FC",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "A8MoqNbfqzaZ7t5peW7avtFHeOJsxPVL+xxj5iD7uuUB"
+                },
+                "sequence": "0"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "OperationalVotesMin",
+                "signer": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+                "value": "3"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "34w9/lkpJG0k6suRBB3TmfvyoIfis6NS/AJxS4CuCi9Lul6+NYu12bnONrw4wIMs843Dlr8O9mA7iZYDXK4Erg=="
+          ]
+        },
+        "result": {
+          "code": 0,
+          "data": "\n\u0011\n\u000f/types.MsgMimir",
+          "log": "[{\"events\":[{\"type\":\"bond\",\"attributes\":[{\"key\":\"amount\",\"value\":\"2000000000\"},{\"key\":\"bond_type\",\"value\":\"\\u0003\"},{\"key\":\"asset\",\"value\":\"MAYA.CACAO\"},{\"key\":\"id\",\"value\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"key\":\"chain\"},{\"key\":\"from\"},{\"key\":\"to\",\"value\":\"node:tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\\nstatus:Active\\nnode pubkeys:\\n\\tsecp256k1: tmayapub1addwnpepq0pj32xkm74ndx0wme5hjmk6hmg5w78zdnz02jlmr337vg8mhtjszs4dgsl\\n\\ted25519: \\n\\nvalidator consensus pub key:tmayacpub1zcjduepqy52lzz52l3e557ker8ucmuzzjppdq6sjzxg7pxu2rkc9f5sk3khqnsyy5m\\nreward:0\\nversion:1.999.0\\nbond address:tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\\nrequested to leave:false\\naztec address\\n\"},{\"key\":\"coin\"},{\"key\":\"memo\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"set_mimir_attr\"},{\"key\":\"sender\",\"value\":\"tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\"}]},{\"type\":\"set_node_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"OPERATIONALVOTESMIN\"},{\"key\":\"value\",\"value\":\"3\"},{\"key\":\"address\",\"value\":\"tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"sender\",\"value\":\"tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]}]}]",
+          "gas_wanted": "0",
+          "gas_used": "93591",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp/0",
+              "type": "tx"
+            },
+            {
+              "signature": "34w9/lkpJG0k6suRBB3TmfvyoIfis6NS/AJxS4CuCi9Lul6+NYu12bnONrw4wIMs843Dlr8O9mA7iZYDXK4Erg==",
+              "type": "tx"
+            },
+            {
+              "action": "set_mimir_attr",
+              "type": "message"
+            },
+            {
+              "amount": "2000000000cacao",
+              "spender": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "coin_spent"
+            },
+            {
+              "amount": "2000000000cacao",
+              "receiver": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "type": "coin_received"
+            },
+            {
+              "amount": "2000000000cacao",
+              "recipient": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "sender": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "transfer"
+            },
+            {
+              "sender": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "message"
+            },
+            {
+              "address": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "key": "OPERATIONALVOTESMIN",
+              "type": "set_node_mimir",
+              "value": "3"
+            },
+            {
+              "amount": "2000000000",
+              "asset": "MAYA.CACAO",
+              "bond_type": "\u0003",
+              "chain": "",
+              "coin": "",
+              "from": "",
+              "id": "0000000000000000000000000000000000000000000000000000000000000000",
+              "memo": "",
+              "to": "node:tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\nstatus:Active\nnode pubkeys:\n\tsecp256k1: tmayapub1addwnpepq0pj32xkm74ndx0wme5hjmk6hmg5w78zdnz02jlmr337vg8mhtjszs4dgsl\n\ted25519: \n\nvalidator consensus pub key:tmayacpub1zcjduepqy52lzz52l3e557ker8ucmuzzjppdq6sjzxg7pxu2rkc9f5sk3khqnsyy5m\nreward:0\nversion:1.999.0\nbond address:tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\nrequested to leave:false\naztec address\n",
+              "type": "bond"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 5,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "A352AE8E2A4C4BDC173E6804BEAAF036F28CBB95337559130D955F60D417F59F",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "FE6FB7C41CEAEE163B884059AC64D901AADE29CD8816228729308D6194DF54C6",
+      "last_results_hash": "182AFB5997BB187F99E808C4E8560139EABEE85C4F55632D4BAF4473D819A047",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "9B4A76A50E9E1DEDD95D82C9A32B21A7218B55BC9739DF89E53AFDE715BD1E41",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "AxM8YN2N3Rpv2za31hmhLGUnKldrnrZWjf7/n+IYXyMa"
+                },
+                "sequence": "0"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "OperationalVotesMin",
+                "signer": "tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t",
+                "value": "3"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "pCi+u23CBONkJTH1LkTxXUfkNtw8509KQHeIJSsQrJ5FYpXS2pEs1sg2xyFcUMMlM2eFx4BF9f4S9upzXyvABQ=="
+          ]
+        },
+        "result": {
+          "code": 0,
+          "data": "\n\u0011\n\u000f/types.MsgMimir",
+          "log": "[{\"events\":[{\"type\":\"bond\",\"attributes\":[{\"key\":\"amount\",\"value\":\"2000000000\"},{\"key\":\"bond_type\",\"value\":\"\\u0003\"},{\"key\":\"asset\",\"value\":\"MAYA.CACAO\"},{\"key\":\"id\",\"value\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"key\":\"chain\"},{\"key\":\"from\"},{\"key\":\"to\",\"value\":\"node:tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t\\nstatus:Active\\nnode pubkeys:\\n\\tsecp256k1: tmayapub1addwnpepqvfnccxa3hw35m7mx6mavxdp93jjw2jhdw0tv45dlmlelcsctu335g6j3c0\\n\\ted25519: \\n\\nvalidator consensus pub key:tmayacpub1zcjduepqe4ek6z27scfutp6whq5ug2plglertjw7z473nny2yu46r7gxp07sr6y8lm\\nreward:0\\nversion:1.999.0\\nbond address:tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t\\nrequested to leave:false\\naztec address\\n\"},{\"key\":\"coin\"},{\"key\":\"memo\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"set_mimir_attr\"},{\"key\":\"sender\",\"value\":\"tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t\"}]},{\"type\":\"set_node_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"OPERATIONALVOTESMIN\"},{\"key\":\"value\",\"value\":\"3\"},{\"key\":\"address\",\"value\":\"tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"sender\",\"value\":\"tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]}]}]",
+          "gas_wanted": "0",
+          "gas_used": "95283",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t/0",
+              "type": "tx"
+            },
+            {
+              "signature": "pCi+u23CBONkJTH1LkTxXUfkNtw8509KQHeIJSsQrJ5FYpXS2pEs1sg2xyFcUMMlM2eFx4BF9f4S9upzXyvABQ==",
+              "type": "tx"
+            },
+            {
+              "action": "set_mimir_attr",
+              "type": "message"
+            },
+            {
+              "amount": "2000000000cacao",
+              "spender": "tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t",
+              "type": "coin_spent"
+            },
+            {
+              "amount": "2000000000cacao",
+              "receiver": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "type": "coin_received"
+            },
+            {
+              "amount": "2000000000cacao",
+              "recipient": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "sender": "tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t",
+              "type": "transfer"
+            },
+            {
+              "sender": "tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t",
+              "type": "message"
+            },
+            {
+              "address": "tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t",
+              "key": "OPERATIONALVOTESMIN",
+              "type": "set_node_mimir",
+              "value": "3"
+            },
+            {
+              "amount": "2000000000",
+              "asset": "MAYA.CACAO",
+              "bond_type": "\u0003",
+              "chain": "",
+              "coin": "",
+              "from": "",
+              "id": "0000000000000000000000000000000000000000000000000000000000000000",
+              "memo": "",
+              "to": "node:tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t\nstatus:Active\nnode pubkeys:\n\tsecp256k1: tmayapub1addwnpepqvfnccxa3hw35m7mx6mavxdp93jjw2jhdw0tv45dlmlelcsctu335g6j3c0\n\ted25519: \n\nvalidator consensus pub key:tmayacpub1zcjduepqe4ek6z27scfutp6whq5ug2plglertjw7z473nny2yu46r7gxp07sr6y8lm\nreward:0\nversion:1.999.0\nbond address:tmaya1xkz88t875m7ms7wa6220estwwdlc86pqs0x06t\nrequested to leave:false\naztec address\n",
+              "type": "bond"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 6,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "031878797B07018C58E3D648243E1405F1675CCE2EF22C9E3389BD55E4215ABE",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "9B3CC773B4B8600709409A2DD6B4A842C98444D6282011E7C484F8ADB1973753",
+      "last_results_hash": "823A3C80B4ACA09485421B473E9BD4E29C30D33D6E98B939D6E508A62F360326",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "FF7C92EC14E288C3B05FBDC257225590EB8387861F57945E62319E1108424E3A",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "Ah4wzGUnsQ7oYiei732pv9NLLvufvGFkBtH3zNyhzBZW"
+                },
+                "sequence": "0"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "OperationalVotesMin",
+                "signer": "tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv",
+                "value": "3"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "KwhXra2EFzcyl/2OxGDN6AxytBSwFdMo+jjCcWn9ETUo6jeYJ7cpXiARJ4chSoHYq1JMfxwpaY3sUgjhg0zlqQ=="
+          ]
+        },
+        "result": {
+          "code": 0,
+          "data": "\n\u0011\n\u000f/types.MsgMimir",
+          "log": "[{\"events\":[{\"type\":\"bond\",\"attributes\":[{\"key\":\"amount\",\"value\":\"2000000000\"},{\"key\":\"bond_type\",\"value\":\"\\u0003\"},{\"key\":\"asset\",\"value\":\"MAYA.CACAO\"},{\"key\":\"id\",\"value\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"key\":\"chain\"},{\"key\":\"from\"},{\"key\":\"to\",\"value\":\"node:tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv\\nstatus:Active\\nnode pubkeys:\\n\\tsecp256k1: tmayapub1addwnpepqg0rpnr9y7csa6rzy73w7ldfhlf5kthmn77xzeqx68mueh9pest9veux6c9\\n\\ted25519: \\n\\nvalidator consensus pub key:tmayacpub1zcjduepqg5jpnfqky744drn57zju056ye7c3vkage67kztdfct4jrx5p50uqzslfzr\\nreward:0\\nversion:1.999.0\\nbond address:tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv\\nrequested to leave:false\\naztec address\\n\"},{\"key\":\"coin\"},{\"key\":\"memo\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"set_mimir_attr\"},{\"key\":\"sender\",\"value\":\"tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv\"}]},{\"type\":\"set_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"OPERATIONALVOTESMIN\"},{\"key\":\"value\",\"value\":\"3\"}]},{\"type\":\"set_node_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"OPERATIONALVOTESMIN\"},{\"key\":\"value\",\"value\":\"3\"},{\"key\":\"address\",\"value\":\"tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"sender\",\"value\":\"tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]}]}]",
+          "gas_wanted": "0",
+          "gas_used": "100815",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv/0",
+              "type": "tx"
+            },
+            {
+              "signature": "KwhXra2EFzcyl/2OxGDN6AxytBSwFdMo+jjCcWn9ETUo6jeYJ7cpXiARJ4chSoHYq1JMfxwpaY3sUgjhg0zlqQ==",
+              "type": "tx"
+            },
+            {
+              "action": "set_mimir_attr",
+              "type": "message"
+            },
+            {
+              "amount": "2000000000cacao",
+              "spender": "tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv",
+              "type": "coin_spent"
+            },
+            {
+              "amount": "2000000000cacao",
+              "receiver": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "type": "coin_received"
+            },
+            {
+              "amount": "2000000000cacao",
+              "recipient": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "sender": "tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv",
+              "type": "transfer"
+            },
+            {
+              "sender": "tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv",
+              "type": "message"
+            },
+            {
+              "address": "tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv",
+              "key": "OPERATIONALVOTESMIN",
+              "type": "set_node_mimir",
+              "value": "3"
+            },
+            {
+              "amount": "2000000000",
+              "asset": "MAYA.CACAO",
+              "bond_type": "\u0003",
+              "chain": "",
+              "coin": "",
+              "from": "",
+              "id": "0000000000000000000000000000000000000000000000000000000000000000",
+              "memo": "",
+              "to": "node:tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv\nstatus:Active\nnode pubkeys:\n\tsecp256k1: tmayapub1addwnpepqg0rpnr9y7csa6rzy73w7ldfhlf5kthmn77xzeqx68mueh9pest9veux6c9\n\ted25519: \n\nvalidator consensus pub key:tmayacpub1zcjduepqg5jpnfqky744drn57zju056ye7c3vkage67kztdfct4jrx5p50uqzslfzr\nreward:0\nversion:1.999.0\nbond address:tmaya1qk8c8sfrmfm0tkncs0zxeutc8v5mx3pjjcq6rv\nrequested to leave:false\naztec address\n",
+              "type": "bond"
+            },
+            {
+              "key": "OPERATIONALVOTESMIN",
+              "type": "set_mimir",
+              "value": "3"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 7,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "89B5A71050FF2F1D51A14524870918EF517B7F7225EC6E461A9FBEBB30893F43",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "6B594107EAC61877AAFE58307C46F6B6369258B6010E2C30BB11B820467F6A71",
+      "last_results_hash": "22F35F1065EE353EBA424C33E27E286AFC35E1C7E996DC877EC08AC336E46F67",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "66FF4CC719071183DC1B73B069062EF359850B9E74183158B338BD21A874AB58",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "Aw/2MBvAhnLEifCInxlpTjCXxV0I/nE8pI5jNI+Zblx6"
+                },
+                "sequence": "2"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "HaltSigning",
+                "signer": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+                "value": "2"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "rMSGC36qzeQHI+v5uBP39h3hfWYLz8nd+PhQDY8t9+ADScqdNuUIPkXjCFXkbg6giwyGYGqV7Ur0ySccgSbdiQ=="
+          ]
+        },
+        "result": {
+          "code": 0,
+          "data": "\n\u0011\n\u000f/types.MsgMimir",
+          "log": "[{\"events\":[{\"type\":\"bond\",\"attributes\":[{\"key\":\"amount\",\"value\":\"2000000000\"},{\"key\":\"bond_type\",\"value\":\"\\u0003\"},{\"key\":\"asset\",\"value\":\"MAYA.CACAO\"},{\"key\":\"id\",\"value\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"key\":\"chain\"},{\"key\":\"from\"},{\"key\":\"to\",\"value\":\"node:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\\nstatus:Active\\nnode pubkeys:\\n\\tsecp256k1: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8\\n\\ted25519: \\n\\nvalidator consensus pub key:tmayacpub1zcjduepqsukty8qkyj4wfrpc8he2hl9fc8m06cfz8ex3ddspzzufw93xxhqqlgz0gu\\nreward:0\\nversion:1.999.0\\nbond address:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\\nrequested to leave:false\\naztec address\\n\"},{\"key\":\"coin\"},{\"key\":\"memo\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"set_mimir_attr\"},{\"key\":\"sender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"}]},{\"type\":\"set_node_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"HALTSIGNING\"},{\"key\":\"value\",\"value\":\"2\"},{\"key\":\"address\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"sender\",\"value\":\"tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]}]}]",
+          "gas_wanted": "0",
+          "gas_used": "88318",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn/2",
+              "type": "tx"
+            },
+            {
+              "signature": "rMSGC36qzeQHI+v5uBP39h3hfWYLz8nd+PhQDY8t9+ADScqdNuUIPkXjCFXkbg6giwyGYGqV7Ur0ySccgSbdiQ==",
+              "type": "tx"
+            },
+            {
+              "action": "set_mimir_attr",
+              "type": "message"
+            },
+            {
+              "amount": "2000000000cacao",
+              "spender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "coin_spent"
+            },
+            {
+              "amount": "2000000000cacao",
+              "receiver": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "type": "coin_received"
+            },
+            {
+              "amount": "2000000000cacao",
+              "recipient": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "sender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "transfer"
+            },
+            {
+              "sender": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "message"
+            },
+            {
+              "address": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "key": "HALTSIGNING",
+              "type": "set_node_mimir",
+              "value": "2"
+            },
+            {
+              "amount": "2000000000",
+              "asset": "MAYA.CACAO",
+              "bond_type": "\u0003",
+              "chain": "",
+              "coin": "",
+              "from": "",
+              "id": "0000000000000000000000000000000000000000000000000000000000000000",
+              "memo": "",
+              "to": "node:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\nstatus:Active\nnode pubkeys:\n\tsecp256k1: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8\n\ted25519: \n\nvalidator consensus pub key:tmayacpub1zcjduepqsukty8qkyj4wfrpc8he2hl9fc8m06cfz8ex3ddspzzufw93xxhqqlgz0gu\nreward:0\nversion:1.999.0\nbond address:tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn\nrequested to leave:false\naztec address\n",
+              "type": "bond"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 8,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "07495EC819DC002CF8757063F4A5294573DDE2974C49BF624A9DD0D1D9107611",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "503D8ED179ECEDABBFAB03F5C89B3E4BF126EF742F16D5DB777DF37C490174ED",
+      "last_results_hash": "FDAA004680CD907AC19577F11EAAD5552AF9F8BEB2F8EA4C156A3DA0328B6C6B",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "FA366E8E6D4C177C1285AFA272FCE7918BA3AD6F2E51D955126F6E10469BBAF0",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "A79mmwQR0zNaJgvyBZyo1g3eKxUQTlINRlNJTUFCRxUj"
+                },
+                "sequence": "0"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "HaltSigning",
+                "signer": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z",
+                "value": "2"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "u0pNmonCY1IM4bM9+pUExJB1Cfajl0uSUDMfG6hQAw51N7OScSKc7JgOMBFLONPnF5S9NwgNDLaup6gInF82ow=="
+          ]
+        },
+        "result": {
+          "code": 0,
+          "data": "\n\u0011\n\u000f/types.MsgMimir",
+          "log": "[{\"events\":[{\"type\":\"bond\",\"attributes\":[{\"key\":\"amount\",\"value\":\"2000000000\"},{\"key\":\"bond_type\",\"value\":\"\\u0003\"},{\"key\":\"asset\",\"value\":\"MAYA.CACAO\"},{\"key\":\"id\",\"value\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"key\":\"chain\"},{\"key\":\"from\"},{\"key\":\"to\",\"value\":\"node:tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z\\nstatus:Active\\nnode pubkeys:\\n\\tsecp256k1: tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30\\n\\ted25519: \\n\\nvalidator consensus pub key:tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3\\nreward:0\\nversion:1.999.0\\nbond address:tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z\\nrequested to leave:false\\naztec address\\n\"},{\"key\":\"coin\"},{\"key\":\"memo\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"set_mimir_attr\"},{\"key\":\"sender\",\"value\":\"tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z\"}]},{\"type\":\"set_node_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"HALTSIGNING\"},{\"key\":\"value\",\"value\":\"2\"},{\"key\":\"address\",\"value\":\"tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"sender\",\"value\":\"tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]}]}]",
+          "gas_wanted": "0",
+          "gas_used": "95731",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z/0",
+              "type": "tx"
+            },
+            {
+              "signature": "u0pNmonCY1IM4bM9+pUExJB1Cfajl0uSUDMfG6hQAw51N7OScSKc7JgOMBFLONPnF5S9NwgNDLaup6gInF82ow==",
+              "type": "tx"
+            },
+            {
+              "action": "set_mimir_attr",
+              "type": "message"
+            },
+            {
+              "amount": "2000000000cacao",
+              "spender": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z",
+              "type": "coin_spent"
+            },
+            {
+              "amount": "2000000000cacao",
+              "receiver": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "type": "coin_received"
+            },
+            {
+              "amount": "2000000000cacao",
+              "recipient": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "sender": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z",
+              "type": "transfer"
+            },
+            {
+              "sender": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z",
+              "type": "message"
+            },
+            {
+              "address": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z",
+              "key": "HALTSIGNING",
+              "type": "set_node_mimir",
+              "value": "2"
+            },
+            {
+              "amount": "2000000000",
+              "asset": "MAYA.CACAO",
+              "bond_type": "\u0003",
+              "chain": "",
+              "coin": "",
+              "from": "",
+              "id": "0000000000000000000000000000000000000000000000000000000000000000",
+              "memo": "",
+              "to": "node:tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z\nstatus:Active\nnode pubkeys:\n\tsecp256k1: tmayapub1addwnpepqwlkdxcyz8fnxk3xp0eqt89g6cxau2c4zp89yr2x2dy56s2zgu2jxh3dz30\n\ted25519: \n\nvalidator consensus pub key:tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3\nreward:0\nversion:1.999.0\nbond address:tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z\nrequested to leave:false\naztec address\n",
+              "type": "bond"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 9,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "B80EB8EE769E24ACBC1F9B7E4CF4F6D53C31D58A8E2AD8AAC265655DC031CF14",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "642CC5DE2114727297180832749A3C6BD1A719684692F2B5A6BEBE7873F4A577",
+      "last_results_hash": "4B72A7AB89705CAA8AABC5C176EBF9711170FC452C73ABE7CAB35C9070599F05",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "4FC86BA189DE5F47156CF18B0C15F580FEE1DFFF8D5F66E08324BEE0CCAD0D09",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "A8MoqNbfqzaZ7t5peW7avtFHeOJsxPVL+xxj5iD7uuUB"
+                },
+                "sequence": "1"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "HaltSigning",
+                "signer": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+                "value": "2"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "FuZ2im7tsCU2OgjGY2awIUmRaHLZqkpDizAoz9kXIawdHHs4akDtkAw1J1ThWU3IIKGuzuWX90kTUGyIISiH0g=="
+          ]
+        },
+        "result": {
+          "code": 0,
+          "data": "\n\u0011\n\u000f/types.MsgMimir",
+          "log": "[{\"events\":[{\"type\":\"bond\",\"attributes\":[{\"key\":\"amount\",\"value\":\"2000000000\"},{\"key\":\"bond_type\",\"value\":\"\\u0003\"},{\"key\":\"asset\",\"value\":\"MAYA.CACAO\"},{\"key\":\"id\",\"value\":\"0000000000000000000000000000000000000000000000000000000000000000\"},{\"key\":\"chain\"},{\"key\":\"from\"},{\"key\":\"to\",\"value\":\"node:tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\\nstatus:Active\\nnode pubkeys:\\n\\tsecp256k1: tmayapub1addwnpepq0pj32xkm74ndx0wme5hjmk6hmg5w78zdnz02jlmr337vg8mhtjszs4dgsl\\n\\ted25519: \\n\\nvalidator consensus pub key:tmayacpub1zcjduepqy52lzz52l3e557ker8ucmuzzjppdq6sjzxg7pxu2rkc9f5sk3khqnsyy5m\\nreward:0\\nversion:1.999.0\\nbond address:tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\\nrequested to leave:false\\naztec address\\n\"},{\"key\":\"coin\"},{\"key\":\"memo\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"set_mimir_attr\"},{\"key\":\"sender\",\"value\":\"tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\"}]},{\"type\":\"set_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"HALTSIGNING\"},{\"key\":\"value\",\"value\":\"2\"}]},{\"type\":\"set_node_mimir\",\"attributes\":[{\"key\":\"key\",\"value\":\"HALTSIGNING\"},{\"key\":\"value\",\"value\":\"2\"},{\"key\":\"address\",\"value\":\"tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7\"},{\"key\":\"sender\",\"value\":\"tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\"},{\"key\":\"amount\",\"value\":\"2000000000cacao\"}]}]}]",
+          "gas_wanted": "0",
+          "gas_used": "93907",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp/1",
+              "type": "tx"
+            },
+            {
+              "signature": "FuZ2im7tsCU2OgjGY2awIUmRaHLZqkpDizAoz9kXIawdHHs4akDtkAw1J1ThWU3IIKGuzuWX90kTUGyIISiH0g==",
+              "type": "tx"
+            },
+            {
+              "action": "set_mimir_attr",
+              "type": "message"
+            },
+            {
+              "amount": "2000000000cacao",
+              "spender": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "coin_spent"
+            },
+            {
+              "amount": "2000000000cacao",
+              "receiver": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "type": "coin_received"
+            },
+            {
+              "amount": "2000000000cacao",
+              "recipient": "tmaya1dheycdevq39qlkxs2a6wuuzyn4aqxhve3qfhf7",
+              "sender": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "transfer"
+            },
+            {
+              "sender": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "message"
+            },
+            {
+              "address": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "key": "HALTSIGNING",
+              "type": "set_node_mimir",
+              "value": "2"
+            },
+            {
+              "amount": "2000000000",
+              "asset": "MAYA.CACAO",
+              "bond_type": "\u0003",
+              "chain": "",
+              "coin": "",
+              "from": "",
+              "id": "0000000000000000000000000000000000000000000000000000000000000000",
+              "memo": "",
+              "to": "node:tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\nstatus:Active\nnode pubkeys:\n\tsecp256k1: tmayapub1addwnpepq0pj32xkm74ndx0wme5hjmk6hmg5w78zdnz02jlmr337vg8mhtjszs4dgsl\n\ted25519: \n\nvalidator consensus pub key:tmayacpub1zcjduepqy52lzz52l3e557ker8ucmuzzjppdq6sjzxg7pxu2rkc9f5sk3khqnsyy5m\nreward:0\nversion:1.999.0\nbond address:tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp\nrequested to leave:false\naztec address\n",
+              "type": "bond"
+            },
+            {
+              "key": "HALTSIGNING",
+              "type": "set_mimir",
+              "value": "2"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": {
+      "hash": "",
+      "parts": {
+        "total": 0,
+        "hash": ""
+      }
+    },
+    "header": {
+      "version": {
+        "block": "11",
+        "app": "0"
+      },
+      "chain_id": "mayachain",
+      "height": 10,
+      "time": "",
+      "last_block_id": {
+        "hash": "",
+        "parts": {
+          "total": 0,
+          "hash": ""
+        }
+      },
+      "last_commit_hash": "",
+      "data_hash": "4C71135AAC642B9852A447BDB2C6554C294BD293F2E1285D1ADDDC5559E59F77",
+      "validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "next_validators_hash": "9A0FC1918CDCB81267B61959D511436CC2B19E3A48538EC664B2E46E3D6E61C6",
+      "consensus_hash": "048091BC7DDC283F77BFBF91D73C44DA58C3DF8A9CBC867405D8B7F3DAADA22F",
+      "app_hash": "9A469F20610BAFE0D9C28E61794DF5E9A256F6177C8DA2C53BC91E63D9E4DDFC",
+      "last_results_hash": "DC41ABFF220D20946AA377AE8EE036B5BA1FAD21F1F13A63AFABE5FD6325BCA7",
+      "evidence_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "proposer_address": "E557CD61B142A7E76E89BB3020D395A15D97C452"
+    },
+    "begin_block_events": [],
+    "end_block_events": [
+      {
+        "bond_reward": "0",
+        "type": "rewards"
+      }
+    ],
+    "txs": [
+      {
+        "hash": "14CD99B68A510A0743133F7E3679169D171E99C94B09D0388250E9589DBC8820",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "Aw/2MBvAhnLEifCInxlpTjCXxV0I/nE8pI5jNI+Zblx6"
+                },
+                "sequence": "3"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "SolvencyHaltBTCChain",
+                "signer": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+                "value": "0"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "nwuVshR1OCeab4F4/yz1sak41ctkgXstXdazzlO5DhdSdpODmT6b6TrAw9w3wPlnnaG4Z33LnRy7JrGtHmJxaw=="
+          ]
+        },
+        "result": {
+          "code": 4,
+          "log": "failed to execute message; message index: 0: SolvencyHaltBTCChain is set by the network, not by node votes: unauthorized",
+          "gas_wanted": "0",
+          "gas_used": "46779",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya13wrmhnh2qe98rjse30pl7u6jxszjjwl4fd6gwn/3",
+              "type": "tx"
+            },
+            {
+              "signature": "nwuVshR1OCeab4F4/yz1sak41ctkgXstXdazzlO5DhdSdpODmT6b6TrAw9w3wPlnnaG4Z33LnRy7JrGtHmJxaw==",
+              "type": "tx"
+            }
+          ]
+        }
+      },
+      {
+        "hash": "1A7B1E7F88A8B3F568C01AD511B447DFDF3D2825ECD74E99A416EB3E3D3DE3E5",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "A79mmwQR0zNaJgvyBZyo1g3eKxUQTlINRlNJTUFCRxUj"
+                },
+                "sequence": "1"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "SolvencyHaltBTCChain",
+                "signer": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z",
+                "value": "0"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "k2cW3HShe4PCm0UAR07Q/vHPGQRNOgG/r3kdSUF1ZAQa/0rmwOqRmYVP3o3pzHhoqy2lqXkaKoyAjXa39xqOcQ=="
+          ]
+        },
+        "result": {
+          "code": 4,
+          "log": "failed to execute message; message index: 0: SolvencyHaltBTCChain is set by the network, not by node votes: unauthorized",
+          "gas_wanted": "0",
+          "gas_used": "46311",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya1uuds8pd92qnnq0udw0rpg0szpgcslc9p8gps0z/1",
+              "type": "tx"
+            },
+            {
+              "signature": "k2cW3HShe4PCm0UAR07Q/vHPGQRNOgG/r3kdSUF1ZAQa/0rmwOqRmYVP3o3pzHhoqy2lqXkaKoyAjXa39xqOcQ==",
+              "type": "tx"
+            }
+          ]
+        }
+      },
+      {
+        "hash": "80117AC1C4BADE9731BC37CCDE2F3241A943DD18DCF3D09BEC7796D1DDE6FEDB",
+        "tx": {
+          "auth_info": {
+            "fee": {
+              "amount": [],
+              "gas_limit": "2000000",
+              "granter": "",
+              "payer": ""
+            },
+            "signer_infos": [
+              {
+                "mode_info": {
+                  "single": {
+                    "mode": "SIGN_MODE_DIRECT"
+                  }
+                },
+                "public_key": {
+                  "@type": "/cosmos.crypto.secp256k1.PubKey",
+                  "key": "A8MoqNbfqzaZ7t5peW7avtFHeOJsxPVL+xxj5iD7uuUB"
+                },
+                "sequence": "2"
+              }
+            ]
+          },
+          "body": {
+            "extension_options": [],
+            "memo": "",
+            "messages": [
+              {
+                "@type": "/types.MsgMimir",
+                "key": "SolvencyHaltBTCChain",
+                "signer": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+                "value": "0"
+              }
+            ],
+            "non_critical_extension_options": [],
+            "timeout_height": "0"
+          },
+          "signatures": [
+            "J7RrauCgjG9yWINdNYoHyA54lssKG5nlemoo9xcgl9Yr+TDLcEr2akVoQwN1hgO6s74FcC1F89fkvf8SWwg4uA=="
+          ]
+        },
+        "result": {
+          "code": 4,
+          "log": "failed to execute message; message index: 0: SolvencyHaltBTCChain is set by the network, not by node votes: unauthorized",
+          "gas_wanted": "0",
+          "gas_used": "46311",
+          "events": [
+            {
+              "fee": "",
+              "fee_payer": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp",
+              "type": "tx"
+            },
+            {
+              "acc_seq": "tmaya12e7ngn5h22su4hecdf0h8aw7hvnly5tch5hprp/2",
+              "type": "tx"
+            },
+            {
+              "signature": "J7RrauCgjG9yWINdNYoHyA54lssKG5nlemoo9xcgl9Yr+TDLcEr2akVoQwN1hgO6s74FcC1F89fkvf8SWwg4uA==",
+              "type": "tx"
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

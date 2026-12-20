@@ -1,0 +1,74 @@
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    mayachain:
+      store_version: "128"
+      pools:
+        - asset: BTC.BTC
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "1000000000000000"
+          balance_asset: "10000000000"
+          LP_units: "1000000000000000"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+      outbound_fee_withheld_cacao:
+        - amount: "100"
+          asset: "BTC.BTC"
+      outbound_fee_spent_cacao:
+        - amount: "1000000000000"
+          asset: "BTC.BTC"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.128.0"
+      mimirs:
+        - key: MaxOutboundFeeMultiplierBasisPoints
+          value: "30000"
+        - key: MinOutboundFeeMultiplierBasisPoints
+          value: "15000"
+        - key: TargetOutboundFeeSurplusRune
+          value: "100000000000000"
+---
+type: create-blocks
+count: 1
+---
+# Verify v128 initial state:
+# spent > withheld should clamp surplus to 0 and keep multiplier at max (30000).
+type: check
+endpoint: http://localhost:1317/mayachain/outbound_fees
+asserts:
+  - .|length == 2
+  - .[1].asset == "BTC.BTC"
+  - .[1].fee_withheld_cacao == "100"
+  - .[1].fee_spent_cacao == "1000000000000"
+  - .[1].surplus_cacao == "0"
+  - .[1].dynamic_multiplier_basis_points == "30000"
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.129.0"
+---
+type: create-blocks
+count: 2
+---
+# Verify v129 migration changed the mimir values
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .TARGETOUTBOUNDFEESURPLUSRUNE == 100000000000000
+  - .MINOUTBOUNDFEEMULTIPLIERBASISPOINTS == 100
+---
+# Verify v129 migration: withheld -> spent + equilibrium surplus so multiplier is 100%.
+type: check
+endpoint: http://localhost:1317/mayachain/outbound_fees
+asserts:
+  - .[1].asset == "BTC.BTC"
+  - .[1].fee_withheld_cacao|tonumber >= 67000000000000
+  - .[1].fee_withheld_cacao|tonumber <= 69000000000000
+  - .[1].fee_spent_cacao == "1000000000000"
+  - .[1].surplus_cacao|tonumber > 0
+  - .[1].dynamic_multiplier_basis_points == "10000"

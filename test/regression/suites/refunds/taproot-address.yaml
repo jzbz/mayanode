@@ -1,0 +1,86 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+---
+########################################################################################
+# Taproot (P2TR / bech32m) address support.
+#
+# Real incident: BTC tx 41500671a3cf05efe408fcad9b61d2e15aae5e88bd3e9581b4dc317e4eefe901
+# was a swap sent from a Taproot (bc1p...) wallet. Bifrost could not decode a Taproot
+# scriptPubKey to an address, so the inbound was dropped and never reached MAYAChain.
+#
+# The regtest equivalent of that sender (same 32-byte witness program) is
+# bcrt1pylp6m4j5yupvk3hmay5r3dj080cwcn9jugt32r69nacw76kdazvsj4xjpa. This suite proves the
+# MAYAChain state machine accepts a Taproot address both as an observed inbound sender and
+# as an outbound (refund) destination — the swap fails its price limit and is refunded to
+# the Taproot sender.
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: BTC
+      from_address: bcrt1pylp6m4j5yupvk3hmay5r3dj080cwcn9jugt32r69nacw76kdazvsj4xjpa
+      to_address: {{ addr_btc_dog }}
+      coins:
+        - amount: "5000000"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10000"
+          asset: "BTC.BTC"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}:1000000000000"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+# The refund outbound must be scheduled back to the Taproot sender.
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0]|.in_hash == "{{ observe_txid 1 }}"
+  - .[0]|.chain == "BTC"
+  - .[0]|.to_address == "bcrt1pylp6m4j5yupvk3hmay5r3dj080cwcn9jugt32r69nacw76kdazvsj4xjpa"
+  - .[0]|.memo == "REFUND:{{ observe_txid 1 }}"
+---
+# Observe the refund outbound to a Taproot address and confirm the queue clears.
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: BTC
+      from_address: {{ addr_btc_dog }}
+      to_address: bcrt1pylp6m4j5yupvk3hmay5r3dj080cwcn9jugt32r69nacw76kdazvsj4xjpa
+      coins:
+        - amount: "4989500"
+          asset: "BTC.BTC"
+          decimals: 8
+      gas:
+        - amount: "10500"
+          asset: "BTC.BTC"
+      memo: "REFUND:{{ observe_txid 1 }}"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0

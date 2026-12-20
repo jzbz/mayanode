@@ -1,0 +1,82 @@
+{{ template "default-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/ZEC?height=1
+asserts:
+  - .[0].chain == "ZEC"
+  - .[0].mayachain == 1
+  - .[0].last_observed_in == 0
+---
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 3500000
+chain: ZEC
+transaction_size: 50000
+transaction_rate: 1
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/ZEC?height=2
+asserts:
+  - .[0].mayachain == 2
+  - .[0].last_observed_in == 3500000
+---
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 3500010
+chain: ZEC
+transaction_size: 50000
+transaction_rate: 1
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/ZEC
+asserts:
+  - .[0].mayachain == 3
+  - .[0].last_observed_in == 3500010
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/ZEC?height=2
+asserts:
+  - .[0].mayachain == 2
+  - .[0].last_observed_in == 3500000
+---
+# A delayed fee quorum can update fees without moving the agreed height back.
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 3499990
+chain: ZEC
+transaction_size: 50001
+transaction_rate: 1
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/ZEC
+asserts:
+  - .[0].mayachain == 4
+  - .[0].last_observed_in == 3500010
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/ZEC?height=1
+asserts:
+  - .[0].mayachain == 1
+  - .[0].last_observed_in == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[] | select(.chain == "ZEC") | .outbound_tx_size == "50001"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version?height=1
+asserts:
+  - .current == "{{ version }}"

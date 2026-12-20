@@ -1,0 +1,307 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-maya-pool-state.yaml" }}
+---
+type: state
+genesis:
+  initial_height: "0"
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "4400000000000"
+              denom: cacao
+        - address: {{ addr_maya_dog }}
+          coins:
+            - denom: cacao
+              amount: "4000000000000"
+        - address: {{ addr_maya_fox }}
+          coins:
+            - denom: cacao
+              amount: "10000000000000000000"
+            - denom: maya
+              amount: "10000000000000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+---
+########################################################################################
+# Initial State Check - MayaAutoBuyer should be empty before any MAYA pool activity
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_auto_buyer }}
+asserts:
+  - .balances|length == 0
+---
+########################################################################################
+# Create MAYA pool with substantial liquidity using symmetric add
+# Add 1,000,000 MAYA (1,000,000.0000 units with 4 decimals)
+# and 10,000,000 CACAO (10,000,000.0000000000 units with 10 decimals)
+# This gives a ratio of 1 MAYA = 10 CACAO
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${POOL_CACAO_AMOUNT=100000000000000000}"
+    asset: "cacao"
+memo: "ADD:MAYA.MAYA:{{ addr_maya_fox }}:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "${POOL_MAYA_AMOUNT=10000000000}"
+    asset: "maya"
+memo: "ADD:MAYA.MAYA:{{ addr_maya_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 3
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/MAYA.MAYA
+asserts:
+  - .asset == "MAYA.MAYA"
+  - .balance_cacao|tonumber == ${POOL_CACAO_AMOUNT}
+  - .balance_asset|tonumber == ${POOL_MAYA_AMOUNT}
+  - .status == "Available"
+  - .LP_units|tonumber == ${POOL_CACAO_AMOUNT}
+---
+########################################################################################
+# After Pool Creation - MayaAutoBuyer receives gas fees from deposit transactions
+# Each deposit pays 2000000000 base units gas (0.2 CACAO with 10 decimals), 1% goes to MayaAutoBuyer
+# Two deposits: 2 * (2000000000 * 0.01) = 40000000 base units (0.004 CACAO)
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_auto_buyer }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "cacao"
+  - .balances[0].amount|tonumber == ${DEPOSIT_GAS_FEES=40000000}
+---
+########################################################################################
+# Swap BTC -> MAYA (fees should go to MayaAutoBuyer)
+# Using 100,000,000 satoshis (1 BTC) to ensure sufficient MAYA output for fees
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "100000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:MAYA.MAYA:{{ addr_maya_fox }}"
+  block_height: 1
+  finalise_height: 1
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Check that MayaAutoBuyer module received liquidity fees from BTC->MAYA swap
+# Note: BTC->MAYA is a double swap (BTC->CACAO->MAYA)
+# Fees come from:
+# 1. Deposit gas fees (1%): 40000000
+# 2. MAYA pool liquidity fee (CACAO->MAYA leg): ~30000000
+# 3. UpdateNetwork 1% of total liquidity fees (BTC->CACAO leg): ~99007450
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_auto_buyer }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "cacao"
+  - .balances[0].amount|tonumber == ${DEPOSIT_GAS_FEES} + ${FIRST_SWAP_LIQUIDITY_FEE=30000000} + ${TOTAL_LIQUIDITY_FEE=99007450} # deposit gas fees + liquidity fee from first MAYA swap + total liquidity fee
+  - .balances[0].amount|tonumber == ${BTC_TO_MAYA_FEE=169007450}
+---
+##################################################################################################
+# Non-MAYA swap (BTC->ETH) - MAYA pool fees should NOT increase, but UpdateNetwork 1% still routes
+##################################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 2 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "1000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Check that MayaAutoBuyer balance increased from UpdateNetwork 1% distribution
+# BTC->ETH swap: MAYA pool fees don't apply, but UpdateNetwork still routes 1%
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_auto_buyer }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "cacao"
+  # Balance should increase due to UpdateNetwork 1% (even without MAYA pool swap)
+  - .balances[0].amount|tonumber == ${BTC_TO_MAYA_FEE} + ${NEW_TOTAL_LIQUIDITY_FEE=27325629}
+  - .balances[0].amount|tonumber == ${AFTER_ETH_SWAP=196333079}
+---
+########################################################################################
+# Another BTC->MAYA swap to accumulate more fees
+# Using 100,000,000 satoshis (1 BTC) to ensure sufficient MAYA output for fees
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 3 }}'
+    chain: BTC
+    from_address: {{ addr_btc_cat }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "100000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:MAYA.MAYA:{{ addr_maya_cat }}"
+  block_height: 3
+  finalise_height: 3
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Verify MayaAutoBuyer accumulated fees from the second MAYA swap
+# Balance should be even greater after the second BTC->MAYA swap
+# Includes: previous balance + new MAYA pool fee + new UpdateNetwork 1% fee
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_auto_buyer }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "cacao"
+  # Should have even more CACAO after second MAYA swap
+  - .balances[0].amount|tonumber == ${AFTER_SECOND_MAYA_SWAP=323863593}
+---
+########################################################################################
+# Set BlocksPerDay to a small value for testing
+########################################################################################
+type: tx-mimir
+key: BlocksPerDay
+value: 10
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# First test: Enable halt to verify swap does NOT occur when halted
+########################################################################################
+type: tx-mimir
+key: MayaAutoBuyerSwapHalt
+value: 1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Advance blocks while halted - autoBuyerSwapCacaoToMaya should NOT execute
+# Using mimir BlocksPerDay=10 for faster testing
+########################################################################################
+type: create-blocks
+count: 10
+---
+########################################################################################
+# Verify swap did NOT occur while halted - balance should still be in CACAO
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_auto_buyer }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "cacao"
+  # Balance should remain unchanged while halted (same as after second MAYA swap)
+  - .balances[0].amount|tonumber == ${AFTER_SECOND_MAYA_SWAP}
+---
+########################################################################################
+# Now disable halt to allow swap to occur
+########################################################################################
+type: tx-mimir
+key: MayaAutoBuyerSwapHalt
+value: 0
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Advance blocks to trigger autoBuyerSwapCacaoToMaya (runs once per day)
+# Now that halt is disabled, the swap should execute
+########################################################################################
+type: create-blocks
+count: 10
+---
+########################################################################################
+# Check that autoBuyerSwapCacaoToMaya executed:
+# - MayaAutoBuyer should have swapped CACAO to MAYA
+# - Balance should now contain MAYA (swapped from accumulated CACAO fees)
+# - Total swapped CACAO = INITIAL_GAS_FEES + FIRST_SWAP_LIQUIDITY_FEE + SECOND_SWAP_LIQUIDITY_FEE
+########################################################################################
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_maya_auto_buyer }}
+asserts:
+  - .balances|length == 1
+  - .balances[0].denom == "maya"
+  - .balances[0].amount|tonumber == ${AUTO_BUYER_MAYA_BALANCE=32} # MAYA received from swapping all accumulated CACAO fees
+---
+########################################################################################
+# Verify MAYA pool state - pool balances should have changed due to auto-swap
+# The auto-swap converts CACAO to MAYA, so pool should have more CACAO and less MAYA
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/pool/MAYA.MAYA
+asserts:
+  - .asset == "MAYA.MAYA"
+  - .balance_cacao|tonumber > ${POOL_CACAO_AMOUNT}
+  - .balance_asset|tonumber < ${POOL_MAYA_AMOUNT}
+  - .status == "Available"
+  - .LP_units|tonumber > 0
+---
+########################################################################################
+# Verify mimir settings were applied
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .BLOCKSPERDAY == 10
+  - .MAYAAUTOBUYERSWAPHALT == 0

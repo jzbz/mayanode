@@ -1,0 +1,74 @@
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    mayachain:
+      store_version: "126"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.126.0"
+      network_fees:
+        - chain: ETH
+          transaction_fee_rate: "8"   # legacy 1e8 units
+          transaction_size: "1"
+        - chain: ARB
+          transaction_fee_rate: "8"   # legacy 1e8 units
+          transaction_size: "1"
+        - chain: KUJI
+          transaction_fee_rate: "100" # legacy 1e8 units (>=100 to avoid rounding to 0 with 1e6 gas units)
+          transaction_size: "1"
+        - chain: XRD
+          transaction_fee_rate: "1"   # legacy 1e8 units
+          transaction_size: "1"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ETH
+            - ARB
+            - KUJI
+            - XRD
+          coins:
+            - amount: "1000000000"
+              asset: ETH.ETH
+            - amount: "1000000000"
+              asset: ARB.ETH
+            - amount: "1000000000"
+              asset: KUJI.KUJI
+            - amount: "1000000000"
+              asset: XRD.XRD
+          inbound_tx_count: "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: {{ pubkey_dog }}
+          status: ActiveVault
+          type: AsgardVault
+---
+type: create-blocks
+count: 1
+---
+# Before the version bump, check the legacy values
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[]|select(.chain=="ETH").observed_fee_rate|tonumber == 8
+  - .[]|select(.chain=="ARB").observed_fee_rate|tonumber == 8
+  - .[]|select(.chain=="KUJI").observed_fee_rate|tonumber == 100
+  - .[]|select(.chain=="XRD").observed_fee_rate|tonumber == 1
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.127.0"
+---
+type: create-blocks
+count: 2
+---
+# After version bump, check new values (converted to gas rate units)
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[]|select(.chain=="ETH").observed_fee_rate|tonumber == 80      # 8 * 1e9 / 1e8 = 80
+  - .[]|select(.chain=="ARB").observed_fee_rate|tonumber == 8000    # 8 * 1e11 / 1e8 = 8000
+  - .[]|select(.chain=="KUJI").observed_fee_rate|tonumber == 1      # 100 * 1e6 / 1e8 = 1
+  - .[]|select(.chain=="XRD").observed_fee_rate|tonumber == 10000000000  # 1 * 1e18 / 1e8 = 1e10

@@ -1,0 +1,17 @@
+syntax = "proto3";
+package types;
+
+option go_package = "gitlab.com/mayachain/mayanode/x/mayachain/types";
+
+import "gogoproto/gogo.proto";
+import "mayachain/v1/x/mayachain/types/type_liquidity_provider.proto";
+
+message CACAOProvider {
+  bytes cacao_address = 1 [(gogoproto.casttype) = "github.com/cosmos/cosmos-sdk/types.AccAddress"];
+  string deposit_amount = 2 [(gogoproto.customtype) = "github.com/cosmos/cosmos-sdk/types.Uint", (gogoproto.nullable) = false];
+  string withdraw_amount = 3 [(gogoproto.customtype) = "github.com/cosmos/cosmos-sdk/types.Uint", (gogoproto.nullable) = false];
+  string units = 4 [(gogoproto.customtype) = "github.com/cosmos/cosmos-sdk/types.Uint", (gogoproto.nullable) = false];
+  int64 last_deposit_height = 5;
+  int64 last_withdraw_height = 6;
+  repeated LPBondedNode bonded_nodes = 7;
+}

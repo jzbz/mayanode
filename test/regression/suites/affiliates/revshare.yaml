@@ -1,0 +1,200 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# register dog with a BASEChain alias and no preferred asset
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_dog }}
+coins:
+  - amount: "200000000000"
+    asset: "cacao"
+memo: "~:dog:MAYA:{{ addr_maya_dog }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/dog
+asserts:
+  - .owner == "{{ addr_maya_dog }}"
+---
+########################################################################################
+# REVSHARE-<mayaname> needs an existing MAYAName and at most 5000 bps
+########################################################################################
+type: tx-mimir
+key: REVSHARE-nobody
+value: 100
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/REVSHARE-NOBODY
+asserts:
+  - . == -1
+---
+type: tx-mimir
+key: REVSHARE-dog
+value: 5001
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/REVSHARE-DOG
+asserts:
+  - . == -1
+---
+########################################################################################
+# no REVSHARE mimir: a swap with dog as affiliate is not attributed
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "500000000000"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}::dog:0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="swap")]|length == 1
+  - .|[..|select(.type?=="rev_share")]|length == 0
+---
+type: tx-mimir
+key: REVSHARE-dog
+value: 5000
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/REVSHARE-DOG
+asserts:
+  - . == 5000
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_dog }}
+asserts:
+  - .balances[]|select(.denom=="cacao")|.amount|tonumber == ${DOG_BAL=499798000000000}
+---
+########################################################################################
+# a CACAO -> BTC swap with dog as first affiliate: the Reserve pays dog 50% of the
+# liquidity fee, which comes off the top of the 75/10/5/1/4/5 split. With no
+# preferred asset the collector releases it to dog's alias in the same block.
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1000000000000"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}::dog:0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="swap").liquidity_fee_in_cacao|tonumber]|add == ${LIQFEES=79537006067}
+  - .|[..|select(.type?=="rev_share")]|length == 1
+  - ..|select(.type?=="rev_share").mayaname == "dog"
+  - ..|select(.type?=="rev_share").owner == "{{ addr_maya_dog }}"
+  - ..|select(.type?=="rev_share").accrued_fee == "${LIQFEES}"
+  - ..|select(.type?=="rev_share").bps == "5000"
+  - ..|select(.type?=="rev_share").payout == "${PAYOUT=39768503034}"
+  - ${LIQFEES} * 5000 / 10000 - ${PAYOUT} | . >= -1 and . <= 1
+  # Reserve -> affiliate collector, then released to dog
+  - .|[..|select(.type?=="transfer")]|[.[]|select(.recipient=="{{ addr_module_affiliate_collector }}" and .sender=="{{ addr_module_reserve }}")][0].amount == "${PAYOUT}cacao"
+  - .|[..|select(.type?=="transfer")]|[.[]|select(.recipient=="{{ addr_maya_dog }}" and .sender=="{{ addr_module_affiliate_collector }}")][0].amount == "${PAYOUT}cacao"
+  # the split works on the fees left after REVSHARE: 5% to pol_reserve
+  - .|[..|select(.type?=="transfer")]|[.[]|select(.recipient=="{{ addr_module_pol_reserve }}" and .sender=="{{ addr_module_reserve }}")][0].amount == "${POL_RESERVE_REWARD=1988425152}cacao"
+  - (${LIQFEES} - ${PAYOUT}) * 500 / 10000 - ${POL_RESERVE_REWARD} | . >= -1 and . <= 1
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_dog }}
+asserts:
+  - .balances[]|select(.denom=="cacao")|.amount|tonumber == ${DOG_BAL} + ${PAYOUT}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/balance/module/affiliate_collector
+asserts:
+  - .coins|length == 0
+---
+########################################################################################
+# a swap without an affiliate, or with dog not first, is not attributed
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "500000000000"
+    asset: "cacao"
+memo: "=:ETH.ETH:{{ addr_eth_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="swap")]|length == 1
+  - .|[..|select(.type?=="rev_share")]|length == 0
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "500000000000"
+    asset: "cacao"
+memo: "=:ETH.ETH:{{ addr_eth_fox }}::{{ addr_maya_cat }}/dog:0/0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="swap")]|length == 1
+  - .|[..|select(.type?=="rev_share")]|length == 0
+---
+########################################################################################
+# a negative value deletes the mimir; dog is no longer attributed
+########################################################################################
+type: tx-mimir
+key: REVSHARE-dog
+value: -1
+signer: {{ addr_maya_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/REVSHARE-DOG
+asserts:
+  - . == -1
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "500000000000"
+    asset: "cacao"
+memo: "=:BTC.BTC:{{ addr_btc_fox }}::dog:0"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .|[..|select(.type?=="swap")]|length == 1
+  - .|[..|select(.type?=="rev_share")]|length == 0

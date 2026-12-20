@@ -1,0 +1,236 @@
+type: env
+key: TEST_CASE
+value: "UnbondKujiProviders"
+---
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  initial_height: "0"
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_maya_dog }}
+          coins:
+            - denom: cacao
+              amount: "500000000000000"
+        - address: {{ addr_maya_cat }}
+          coins:
+            - denom: cacao
+              amount: "2500000000000000"
+        - address: {{ addr_maya_fox }}
+          coins:
+            - denom: cacao
+              amount: "2500000000000000"
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "3500000000000000"
+              denom: cacao
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "1000000000000000"
+              denom: cacao
+      params:
+        default_send_enabled: false
+    transfer:
+      params:
+        send_enabled: false
+    mayachain:
+      store_version: "124"
+      node_accounts:
+        - active_block_height: "0"
+          ip_address: 1.1.1.1
+          node_address: {{ addr_maya_dog }}
+          bond_address: {{ addr_maya_dog }}
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          signer_membership: []
+          status: Active
+          validator_cons_pub_key: tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3
+          version: "1.124.0"
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "5000"
+          providers:
+            - bond_address: {{ addr_maya_fox }}
+              bonded: true
+              reward: "0"
+            - bond_address: {{ addr_maya_cat }}
+              bonded: true
+              reward: "0"
+            - bond_address: {{ addr_maya_pig }}
+              bonded: true
+              reward: "0"
+      pools:
+        - LP_units: "10000000000000"
+          asset: THOR.RUNE
+          balance_asset: "10000000000000"
+          balance_cacao: "10000000000000"
+          decimals: "8"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+        - LP_units: "10000000000000"
+          asset: KUJI.KUJI
+          balance_asset: "10000000000000"
+          balance_cacao: "10000000000000"
+          decimals: "6"
+          pending_inbound_asset: "0"
+          pending_inbound_cacao: "0"
+          status: Available
+          synth_units: "0"
+      liquidity_providers:
+        - asset: THOR.RUNE
+          cacao_address: {{ addr_maya_fox }}
+          asset_address: "thor1005rk5k9uuew3u5y489yd8tgjyrsykknnat8z0"
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "5000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "5000000000000"
+          asset_deposit_value: "5000000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "5000000000000"
+        - asset: THOR.RUNE
+          cacao_address: {{ addr_maya_cat }}
+          asset_address: "thor1005rk5k9uuew3u5y489yd8tgjyrsykknnat8z0"
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "5000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "5000000000000"
+          asset_deposit_value: "5000000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "5000000000000"
+        - asset: KUJI.KUJI
+          cacao_address: {{ addr_maya_cat }}
+          asset_address: "kujira126p9jcjcp2nx2v6f74gcfg6zlcfcwp40cjzlr0"
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "5000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "5000000000000"
+          asset_deposit_value: "5000000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "5000000000000"
+        - asset: KUJI.KUJI
+          cacao_address: {{ addr_maya_pig }}
+          asset_address: "kujira126p9jcjcp2nx2v6f74gcfg6zlcfcwp40cjzlr0"
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "5000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "5000000000000"
+          asset_deposit_value: "5000000000000"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "5000000000000"
+      network_fees:
+        - chain: THOR
+          transaction_fee_rate: "2374800"
+          transaction_size: "1"
+        - chain: KUJI
+          transaction_fee_rate: "1000"
+          transaction_size: "1000"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - THOR
+            - KUIJ
+          coins:
+            - amount: "20000000000000"
+              asset: THOR.RUNE
+              decimals: "8"
+            - amount: "20000000000000"
+              asset: KUJI.KUJI
+              decimals: "6"
+          inbound_tx_count: "1"
+          membership:
+            - {{ pubkey_dog }}
+          pub_key: tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          status: ActiveVault
+          type: AsgardVault
+      mimirs:
+        - key: MINIMUMBONDINRUNE
+          value: "45000000000000"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .MINIMUMBONDINRUNE == 45000000000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 2
+  - .[]|select(.asset == "KUJI.KUJI").LP_units == "10000000000000"
+  - .[]|select(.asset == "THOR.RUNE").LP_units == "10000000000000"
+---
+# Check initial bond providers state
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .bond_providers.providers|length == 3
+  - .bond_providers.providers[]|select(.bond_address == "{{ addr_maya_fox }}")|any
+  - .bond_providers.providers[]|select(.bond_address == "{{ addr_maya_cat }}")|any
+  - .bond_providers.providers[]|select(.bond_address == "{{ addr_maya_pig }}")|any
+---
+# Check initial liquidity providers
+type: check
+endpoint: http://localhost:1317/mayachain/pool/THOR.RUNE/liquidity_providers
+asserts:
+  - .[]|select(.asset_address == "thor1005rk5k9uuew3u5y489yd8tgjyrsykknnat8z0")|any
+---
+# Check initial liquidity providers
+type: check
+endpoint: http://localhost:1317/mayachain/pool/KUJI.KUJI/liquidity_providers
+asserts:
+  - .[]|select(.asset_address == "kujira126p9jcjcp2nx2v6f74gcfg6zlcfcwp40cjzlr0")|any
+---
+type: create-blocks
+count: 2
+---
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.125.0"
+---
+type: create-blocks
+count: 3
+---
+# Should not unbond any bond providers because the remaining node bonded amount will be less than the minimum bond
+type: check
+endpoint: http://localhost:1317/mayachain/node/{{ addr_maya_dog }}
+asserts:
+  - .bond_providers.providers|length == 3
+  - .bond_providers.providers[]|select(.bond_address == "{{ addr_maya_fox }}")|any
+  - .bond_providers.providers[]|select(.bond_address == "{{ addr_maya_cat }}")|any
+  - .bond_providers.providers[]|select(.bond_address == "{{ addr_maya_pig }}")|any

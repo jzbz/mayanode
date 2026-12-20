@@ -1,0 +1,169 @@
+{{ template "default-state.yaml" }}
+---
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_module_reserve }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+        - address: {{ addr_maya_fox }}
+          coins:
+            - amount: "10000000000000000000"
+              denom: cacao
+            - amount: "10000000000000000000"
+              denom: eth/eth
+    mayachain:
+      store_version: "121"
+      network_fees:
+        - chain: ETH
+          transaction_fee_rate: "8"
+          transaction_size: "80000"
+      pools:
+        - asset: ETH.ETH
+          status: Available
+          balance_cacao: "100000000000000000"
+          balance_asset: "1000000000"
+          LP_units: "100000000000000000"
+          decimals: "8"
+          synth_units: "0"
+        - asset: ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7
+          status: Available
+          balance_cacao: "100000000000000000"
+          balance_asset: "100000000000000"
+          LP_units: "100000000000000000"
+          decimals: "8"
+      liquidity_providers:
+        - asset: "ETH.ETH"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "100000000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "100000000000000000"
+        - asset: "ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7"
+          cacao_address: {{ addr_maya_deer }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "100000000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+      vaults:
+        - block_height: "0"
+          chains:
+            - MAYA
+            - ETH
+          coins:
+            - amount: "5000000000"
+              asset: ETH.ETH
+              decimals: "8"
+            - amount: "1000000000"
+              asset: ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7
+              decimals: "8"
+          inbound_tx_count: "6"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          pub_key: tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx
+          status: ActiveVault
+          type: AsgardVault
+        - block_height: "0"
+          chains:
+            - MAYA
+            - BTC
+            - BNB
+            - ETH
+            - DASH
+            - ARB
+          coins:
+            - amount: "5000000000"
+              asset: ETH.ETH
+              decimals: "8"
+            - amount: "100000000000000"
+              asset: ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7
+              decimals: "8"
+          inbound_tx_count: "1"
+          membership:
+            - tmayapub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuz3v0gx # also dog
+          pub_key: tmayapub1addwnpepqv8lvvqmczr893yf7zyf7xtffccf032aprl8z09y3e3nfruedew854pe9l8 # fox's pubkey
+          status: RetiringVault
+          type: AsgardVault
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          status: Active
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+          bond: "100000000000000"
+          version: "1.121.0"
+---
+type: create-blocks
+count: 1
+---
+######################### Test v121 behavior - trade assets should fail #########################
+# Test that trade asset parsing with ~ fails in v121
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1000000000"
+    asset: "ETH/ETH"
+memo: "=:ETH~USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7:{{ addr_maya_fox }}:0/1/0"
+---
+type: create-blocks
+count: 1
+---
+# Check that the trade asset memo was rejected with parse error in v121
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .txs[0].result.events | length > 0
+  - .txs[0].result.events[] | select(.type == "refund" and .reason != null and .coin == "1000000000 ETH/ETH" ) | .reason | contains("cannot parse 'ETH~USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7' as an asset")
+---
+######################### Test version upgrade #########################
+# Upgrade to v1.123.0 to enable trade asset parsing
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.123.0"
+---
+type: create-blocks
+count: 1
+---
+######################### Test v123 behavior - trade assets should work #########################
+# Test that trade asset parsing with ~ works in v123 (but swap may fail for other reasons)
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1000000000"
+    asset: "ETH/ETH"
+memo: "=:ETH~USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7:{{ addr_maya_fox }}:0/1/0"
+---
+type: create-blocks
+count: 1
+---
+# Check that the trade asset memo is processed normally in v123 (parsing succeeds, swap fails for different reason)
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - .txs | length > 0
+  - (.end_block_events[] | select(.type == "refund" and .reason != null and .coin == "1000000000 ETH/ETH") | .reason | contains("swaps from L1 to trade asset incur slip, use trade+"))

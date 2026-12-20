@@ -1,0 +1,127 @@
+{{ template "default-state.yaml" }}
+---
+########################################################################################
+# migrateStoreV136 removes the BSC.BNB pool created before BSC was supported. Seeded
+# with the mainnet shape (checked at 1.134.0): Staged, zero balances and units, one LP
+# with 20000000 pending CACAO, which Asgard holds. Like mainnet, the network runs
+# 1.135.0 with store version 135 and then upgrades to 1.136.0, which runs the v136
+# migration. The regtest migration runs only with the V136TestStalePool mimir
+# (store/v133-cacao-recovery-aaluxx seeds the same pool and expects the v133 migration
+# to leave it alone).
+########################################################################################
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "1000000020000000"
+              denom: cacao
+    mayachain:
+      store_version: "135"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.135.0"
+      mimirs:
+        - key: V136TestStalePool
+          value: "1"
+      pools:
+        - asset: BTC.BTC
+          status: Available
+          status_since: "0"
+          decimals: "8"
+          balance_cacao: "1000000000000000"
+          balance_asset: "0"
+          LP_units: "1000000000000000"
+          synth_units: "0"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+        - asset: BSC.BNB
+          status: Staged
+          decimals: "8"
+          balance_cacao: "0"
+          balance_asset: "0"
+          LP_units: "0"
+          synth_units: "0"
+          pending_inbound_cacao: "20000000"
+          pending_inbound_asset: "0"
+      liquidity_providers:
+        - asset: "BTC.BTC"
+          cacao_address: {{ addr_maya_dog }}
+          asset_address: ""
+          last_add_height: "1"
+          last_withdraw_height: "0"
+          units: "1000000000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          pending_tx_Id: ""
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+          node_bond_address: null
+          withdraw_counter: "0"
+          last_withdraw_counter_height: "0"
+          bonded_nodes:
+            - node_address: {{ addr_maya_dog }}
+              units: "1000000000000000"
+        - asset: "BSC.BNB"
+          cacao_address: {{ addr_maya_cat }}
+          asset_address: {{ addr_bsc_cat }}
+          last_add_height: "1"
+          units: "0"
+          pending_cacao: "20000000"
+          pending_asset: "0"
+          pending_tx_Id: "B7760959FB8CDF2ABE25F5212F8DF64EC749ED4D978C8419D0D5E0D37CC001A9"
+          cacao_deposit_value: "0"
+          asset_deposit_value: "0"
+---
+type: create-blocks
+count: 2
+---
+# 1.135.0: the pool is untouched
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BSC.BNB
+asserts:
+  - .status == "Staged"
+  - .pending_inbound_cacao == "20000000"
+---
+# the upgrade: the next block runs migrateStoreV136
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.136.0"
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BSC.BNB
+status: 404
+asserts:
+  - .error|length > 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/BTC.BTC
+asserts:
+  - .status == "Available"
+  - .balance_cacao == "1000000000000000"
+---
+# the LP got its pending CACAO back from Asgard
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 2500000020000000
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_module_asgard }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 1000000000000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  # pending_liquidity events carry a "type" attribute (withdraw) that the block
+  # endpoint reports in place of the event type
+  - '[.begin_block_events[]|select(.pool == "BSC.BNB" and .cacao_amount == "20000000")]|length == 1'
+  - '.begin_block_events[]|select(.pool == "BSC.BNB" and .cacao_amount == "20000000")|.type == "withdraw"'
+  - '.begin_block_events[]|select(.pool == "BSC.BNB" and .cacao_amount == "20000000")|.cacao_address == "{{ addr_maya_cat }}"'
+  - '[.begin_block_events[]|select(.type == "pool" and .pool == "BSC.BNB" and .pool_status == "Suspended")]|length == 1'

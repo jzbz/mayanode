@@ -1,0 +1,200 @@
+{{ template "default-state.yaml" }}
+---
+########################################################################################
+# v133 CACAO recovery regression.
+#
+# Seeds a regtest-scaled mainnet-shape state:
+#   - store_version 132 (mainnet is on 132.x at the time of the recovery tag)
+#   - HaltChainGlobal mimir active (recovery precondition)
+#   - ARB.LINK phantom pool + attacker LP (fox) + honest LP (cat)
+#   - Attacker trade account on ARB~ETH with depth to zero
+#   - Attacker CACAO in bank (the Y pot cosmos-burned by S7 under v9 basis)
+#   - CACAO in asgard module (the baseline against which S9 asserts delta)
+#
+# Bumping to 1.133.0 fires migrateStoreV133 (regtest variant, defined in
+# x/mayachain/manager_store_regtest.go). The fixture exercises the same
+# on-chain primitives as the mainnet migration:
+#   S0  HaltChainGlobal effective check
+#   S1  Attacker LP zero via RemoveLiquidityProvider
+#   S2  Honest LP zero + CacaoDepositValue capture
+#   S3  Attacker trade account units + Depth debit
+#   S4  ARB.LINK synth burn (SendFromModuleToModule → ModuleName, BurnFromModule)
+#       + RemovePool base + synth
+#   S7  Cosmos-native BURN of attacker CACAO (v9 basis, Itz 2026-09-21):
+#       SendFromAccountToModule attacker → ModuleName then BurnFromModule.
+#       Reduces total bank supply by Y. Asgard is NOT credited (this is the
+#       v9 branch, not the stale "seize→asgard" prose in earlier drafts).
+#   S8  Mint (M + make_good) to ModuleName + SendFromModuleToModule → AsgardName
+#       ← THIS IS THE C1 CODE PATH. Fable-5.1 review flagged that AsgardName has
+#       no Minter permission (app/app.go:95). A regression that mints direct to
+#       AsgardName would panic the bank keeper → recovered → returned error →
+#       os.Exit(10) network-wide at the upgrade block. This test would fail
+#       loudly before any such regression could ship.
+#   S8b Send make_good from AsgardName → honest LP refund address
+#   S9  Assert attacker CACAO == 0 and asgard delta = M only (NOT Y+M —
+#       Y is burned in S7, not credited to asgard). See main file docstring.
+#
+# Bitol on !853 (2026-09-17): "Can we add a regression tests with a similar
+# state that we currently have on mainnet just to double check this will work?"
+########################################################################################
+type: state
+genesis:
+  app_state:
+    bank:
+      balances:
+        - address: {{ addr_module_asgard }}
+          coins:
+            - amount: "1000000000000"
+              denom: cacao
+        - address: {{ addr_maya_fox }}
+          coins:
+            - amount: "50000000000"
+              denom: cacao
+    mayachain:
+      store_version: "132"
+      mimirs:
+        - key: HALTCHAINGLOBAL
+          value: "1"
+      node_accounts:
+        - active_block_height: "0"
+          ip_address: 1.1.1.1
+          node_address: {{ addr_maya_dog }}
+          bond_address: {{ addr_maya_dog }}
+          bond: "5000000000000"
+          pub_key_set:
+            secp256k1: {{ pubkey_dog }}
+            ed25519: {{ pubkey_dog_eddsa }}
+          signer_membership: []
+          status: Active
+          validator_cons_pub_key: tmayacpub1zcjduepqq75h7uy6qhesh9d3a9tuk0mzrnc46u8rye44ze6peua3zmpfh23qpj8pe3
+          version: "1.132.0"
+          requested_to_leave: false
+      bond_providers:
+        - node_address: {{ addr_maya_dog }}
+          node_operator_fee: "0"
+          providers:
+            - bond_address: {{ addr_maya_dog }}
+              bonded: true
+              reward: "0"
+      # Retired ARB.LINK pool (with attacker + honest LPs).
+      pools:
+        - asset: "ARB.LINK-0X0000000000000000000000000000000000000133"
+          balance_cacao: "1000000000"
+          balance_asset: "100000000"
+          pending_inbound_cacao: "0"
+          pending_inbound_asset: "0"
+          LP_units: "3000000000"
+          synth_units: "0"
+          status: Available
+          decimals: "8"
+      liquidity_providers:
+        - asset: "ARB.LINK-0X0000000000000000000000000000000000000133"
+          cacao_address: {{ addr_maya_fox }}
+          units: "2000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          cacao_deposit_value: "500000000"
+          asset_deposit_value: "50000000"
+          last_add_height: "1"
+        - asset: "ARB.LINK-0X0000000000000000000000000000000000000133"
+          cacao_address: {{ addr_maya_cat }}
+          units: "1000000000"
+          pending_cacao: "0"
+          pending_asset: "0"
+          cacao_deposit_value: "250000000"
+          asset_deposit_value: "25000000"
+          last_add_height: "1"
+      # Trade unit + attacker trade account (S3 target).
+      trade_units:
+        - asset: "ARB~ETH"
+          units: "1000000000"
+          depth: "5000000000"
+      trade_accounts:
+        - asset: "ARB~ETH"
+          owner: {{ addr_maya_fox }}
+          units: "500000000"
+          last_add_height: "1"
+---
+type: create-blocks
+count: 3
+---
+# Precondition sanity: state seeded as expected.
+type: check
+endpoint: http://localhost:1317/mayachain/mimir/key/HALTCHAINGLOBAL
+asserts:
+  - . == 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.LINK-0X0000000000000000000000000000000000000133
+asserts:
+  - .asset == "ARB.LINK-0X0000000000000000000000000000000000000133"
+  - .balance_cacao == "1000000000"
+  - .LP_units == "3000000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - ((.balances // []) | map(select(.denom == "cacao")) | .[0].amount // "0") | tonumber == 50000000000
+---
+# Trigger the v133 store migration.
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.133.0"
+---
+type: create-blocks
+count: 3
+---
+# After migration: ARB.LINK pool is removed (S4).
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.LINK-0X0000000000000000000000000000000000000133
+status: 404
+---
+# After migration: attacker CACAO burned to zero (S7 v9-burn).
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - ((.balances // []) | map(select(.denom == "cacao")) | .[0].amount // "0") | tonumber == 0
+---
+# After migration: attacker trade account zeroed (S3).
+type: check
+endpoint: http://localhost:1317/mayachain/trade/account/{{ addr_maya_fox }}
+asserts:
+  - ((. // []) | map(select(.asset == "ARB~ETH")) | .[0].units // "0") | tonumber == 0
+---
+# After migration: honest LP received their CacaoDepositValue as make-good (S8b).
+# Bitol !853 !2 (2026-09-24): the previous `>= 250000000` was vacuous —
+# `cat` starts with `2,500,000,000,000,000` cacao in `default-state.yaml`.
+# Fixed to the exact expected post-migration balance:
+#   starting_cat_cacao (2,500,000,000,000,000)
+#   + honestLP.CacaoDepositValue seeded on the ARB.LINK LP row (250,000,000)
+#   = 2,500,000,250,000,000
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_cat }}
+asserts:
+  - ((.balances // []) | map(select(.denom == "cacao")) | .[0].amount // "0") | tonumber == 2500000250000000
+---
+# After migration: attacker LP position on ARB.LINK is removed (S1).
+# NB: the liquidity_provider endpoint returns 200 with a zero-value LP row
+# after RemoveLiquidityProvider (which really does `del` the key) — the
+# query returns a fresh zero-init struct on cache miss rather than 404.
+# Assert every carry-over field is zero so a partial-remove regression fails
+# loudly (an unmet RemoveLP call would leave units/cacao_deposit_value set).
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.LINK-0X0000000000000000000000000000000000000133/liquidity_provider/{{ addr_maya_fox }}
+asserts:
+  - .units == "0"
+  - .pending_cacao == "0"
+  - .pending_asset == "0"
+  - .cacao_deposit_value == "0"
+  - .asset_deposit_value == "0"
+---
+# After migration: honest LP position on ARB.LINK is removed (S2).
+# Same 200-with-zero-struct semantics as fox above.
+type: check
+endpoint: http://localhost:1317/mayachain/pool/ARB.LINK-0X0000000000000000000000000000000000000133/liquidity_provider/{{ addr_maya_cat }}
+asserts:
+  - .units == "0"
+  - .pending_cacao == "0"
+  - .pending_asset == "0"
+  - .cacao_deposit_value == "0"
+  - .asset_deposit_value == "0"

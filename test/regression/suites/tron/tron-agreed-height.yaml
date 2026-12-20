@@ -1,0 +1,60 @@
+{{ template "default-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+# A quorum TRON network fee records the TRON height from 1.136.0; bifrost takes
+# the reference block of outbounds from it (heartbeat every 200 TRON blocks).
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 74000000
+chain: TRON
+transaction_size: 1
+transaction_rate: 8600000
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/TRON?height=2
+asserts:
+  - .[0].chain == "TRON"
+  - .[0].mayachain == 2
+  - .[0].last_observed_in == 74000000
+---
+# the same fee at a later height (heartbeat) moves the height
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 74000200
+chain: TRON
+transaction_size: 1
+transaction_rate: 8600000
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/TRON
+asserts:
+  - .[0].last_observed_in == 74000200
+---
+# a delayed older report never lowers it
+type: tx-network-fee
+signer: {{ addr_maya_dog }}
+block_height: 73999800
+chain: TRON
+transaction_size: 1
+transaction_rate: 8700000
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/lastblock/TRON
+asserts:
+  - .[0].last_observed_in == 74000200
+---
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[]|select(.chain == "TRON")|.address == "{{ addr_tron_dog }}"

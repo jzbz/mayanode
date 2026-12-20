@@ -1,0 +1,89 @@
+{{ template "default-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Mimir starts unset — verify no scheduled migration is configured.
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SCHEDULEDMIGRATION|not
+  - ."SCHEDULED-MIGRATION-SENTINEL"|not
+---
+########################################################################################
+# Schedule the migration. Block-height arithmetic for this suite:
+#   op  effect                                               height after
+#   --  ---------------------------------------------------  ------------
+#   1   first create-blocks (above)                          1
+#   2   tx-mimir + create-blocks (commits the mimir)         2
+#   3   create-blocks (still before scheduled height)        3
+#   4   create-blocks (still before scheduled height)        4
+#   5   create-blocks (FIRES — height == value)              5
+# So `value: 5` matches op 5; processMigration writes the sentinel that turn.
+########################################################################################
+type: tx-mimir
+key: ScheduledMigration
+value: 5
+signer: {{ addr_maya_dog }}
+sequence: 0
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SCHEDULEDMIGRATION == 5
+  - ."SCHEDULED-MIGRATION-SENTINEL"|not
+---
+########################################################################################
+# Block 3 — still before the scheduled height. Sentinel must remain unset.
+########################################################################################
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SCHEDULEDMIGRATION == 5
+  - ."SCHEDULED-MIGRATION-SENTINEL"|not
+---
+########################################################################################
+# Block 4 — one block before the scheduled height. Still unset.
+########################################################################################
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SCHEDULEDMIGRATION == 5
+  - ."SCHEDULED-MIGRATION-SENTINEL"|not
+---
+########################################################################################
+# Block 5 — scheduled height reached. EndBlock at this height must invoke
+# processMigration, which writes the sentinel under SCHEDULED-MIGRATION-SENTINEL.
+########################################################################################
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SCHEDULEDMIGRATION == 5
+  - ."SCHEDULED-MIGRATION-SENTINEL" == 123
+---
+########################################################################################
+# Subsequent blocks must not re-fire the migration; the sentinel keeps its value
+# and no other state changes.
+########################################################################################
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mimir
+asserts:
+  - .SCHEDULEDMIGRATION == 5
+  - ."SCHEDULED-MIGRATION-SENTINEL" == 123

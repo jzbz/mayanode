@@ -1,0 +1,258 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-tron-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 4
+---
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[]|select(.chain == "TRON")|.address == "{{ addr_tron_dog }}"
+  - .[]|select(.chain == "TRON")|.outbound_tx_size == "1"
+  - .[]|select(.chain == "TRON")|.outbound_fee|tonumber > 0
+---
+########################################################################################
+# TRX -> CACAO (TRX amounts carry 6 decimals)
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 1 }}'
+    chain: TRON
+    from_address: {{ addr_tron_fox }}
+    to_address: {{ addr_tron_dog }}
+    coins:
+      - amount: "10000000000"
+        asset: "TRON.TRX"
+        decimals: 6
+    gas:
+      - amount: "1"
+        asset: "TRON.TRX"
+    memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+  block_height: 1000
+  finalise_height: 1000
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == ${FOX_CACAO=2500098029604900}
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/TRON.TRX
+asserts:
+  - .balance_asset|tonumber == 1010000000000
+---
+########################################################################################
+# CACAO -> TRX: the outbound is a whole number of sun
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "1000000000000"
+    asset: "cacao"
+memo: "=:TRON.TRX:{{ addr_tron_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].chain == "TRON"
+  - .[0].to_address == "{{ addr_tron_fox }}"
+  - .[0].coin.asset == "TRON.TRX"
+  - .[0].coin.amount|tonumber % 100 == 0
+  - .[0].coin.amount == "${TRX_OUT=82862370400}"
+  - .[0].max_gas[0].asset == "TRON.TRX"
+---
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 2 }}'
+    chain: TRON
+    from_address: {{ addr_tron_dog }}
+    to_address: {{ addr_tron_fox }}
+    coins:
+      - amount: "${TRX_OUT}"
+        asset: "TRON.TRX"
+        decimals: 6
+    gas:
+      - amount: "110000000"
+        asset: "TRON.TRX"
+    memo: "OUT:{{ native_txid -1 }}"
+  block_height: 1001
+  finalise_height: 1001
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+########################################################################################
+# BTC -> USDT (TRC20): MaxGas in TRX; gas within the token ceiling is not slashed
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 3 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "1000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:TRON.USDT-TR7NHQJEKQXGTCI8Q8ZY4PL8OTSZGJLJ6T:{{ addr_tron_fox }}"
+  block_height: 1
+  finalise_height: 1
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 1
+  - .[0].coin.asset == "TRON.USDT-TR7NHQJEKQXGTCI8Q8ZY4PL8OTSZGJLJ6T"
+  - .[0].coin.amount|tonumber % 100 == 0
+  - .[0].coin.amount == "${USDT_OUT=8138491500}"
+  - .[0].max_gas[0].asset == "TRON.TRX"
+  - .[0].max_gas[0].amount == "${USDT_MAX_GAS=1290000000}"
+---
+# fee_limit (MaxGas x1) + bandwidth + memo fee: below 3 x MaxGas
+type: tx-observed-out
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 4 }}'
+    chain: TRON
+    from_address: {{ addr_tron_dog }}
+    to_address: {{ addr_tron_fox }}
+    coins:
+      - amount: "${USDT_OUT}"
+        asset: "TRON.USDT-TR7NHQJEKQXGTCI8Q8ZY4PL8OTSZGJLJ6T"
+        decimals: 6
+    gas:
+      - amount: "${USDT_MAX_GAS}"
+        asset: "TRON.TRX"
+    memo: "OUT:{{ observe_txid 3 }}"
+  block_height: 1002
+  finalise_height: 1002
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/vaults/asgard
+asserts:
+  - .[0].coins[]|select(.asset == "TRON.USDT-TR7NHQJEKQXGTCI8Q8ZY4PL8OTSZGJLJ6T")|.amount|tonumber == 1000000000000 - ${USDT_OUT}
+---
+########################################################################################
+# destinations: TM... TRON addresses are valid; bad checksum, hex and 0x refund
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+- tx:
+    id: '{{ observe_txid 5 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "1000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:TRON.TRX:TM2TmqauSEiRf16CyFgzHV2BVxBejY9iyR"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+- tx:
+    id: '{{ observe_txid 6 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "1000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:TRON.TRX:TM2TmqauSEiRf16CyFgzHV2BVxBejY9iyr"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+- tx:
+    id: '{{ observe_txid 7 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "1000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:TRON.TRX:417946f66d0fc67924da0ac9936183ab3b07c81126"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+- tx:
+    id: '{{ observe_txid 8 }}'
+    chain: BTC
+    from_address: {{ addr_btc_fox }}
+    to_address: {{ addr_btc_dog }}
+    coins:
+      - amount: "1000000"
+        asset: "BTC.BTC"
+        decimals: 8
+    gas:
+      - amount: "10000"
+        asset: "BTC.BTC"
+    memo: "=:TRON.TRX:0x7946f66d0fc67924da0ac9936183ab3b07c81126"
+  block_height: 2
+  finalise_height: 2
+  observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 4
+  - '[.[]|select(.chain == "TRON")]|length == 1'
+  - .[]|select(.chain == "TRON")|.to_address == "TM2TmqauSEiRf16CyFgzHV2BVxBejY9iyR"
+  - '[.[]|select(.chain == "BTC" and .to_address == "{{ addr_btc_fox }}")]|length == 3'
