@@ -62,7 +62,7 @@ Full chain behavior and operator runbook are specified in [`docs/chains/decred.m
 
 - **Node Operators:** Adds one lightweight `decred-daemon` pod (`dcrd --txindex`, `50Gi` PVC, 2–4 GB RAM, `disabled: true` by default until `1.137.0` activation).
 - **LPs & Bond Providers:** Opens native `DCR.DCR` ↔ `MAYA.CACAO` dual and asymmetric liquidity pools, expanding cross-chain volume across Maya's UTXO/privacy lineup.
-- **Users & Front Ends:** Enables native L1 swaps between `DCR` and `BTC`/`ZEC`/`DASH`/`ADA`/`BCH`/`ETH`/`CACAO`/etc. Day-1 wallet UX is supported via Decred Koban (`decred:` URI + `OP_RETURN` + Trezor/Ledger), SwapKit/XChainJS (backed by `dcr-ts` and redundant `data.dcr.pw`/`dcrdata.org` APIs), Vultisig (Trust Wallet Core already registers `DCR`), and `dcrwallet` CLI (`fundrawtransaction`).
+- **Users & Front Ends:** Enables native L1 swaps between `DCR` and `BTC`/`ZEC`/`DASH`/`ADA`/`BCH`/`ETH`/`CACAO`/etc. Day-1 wallet UX is supported via Decred Koban (`decred:` URI + `OP_RETURN` + Trezor/Ledger), SwapKit/XChainJS (backed by `dcr-ts` and redundant `data.dcr.pw`/`dcrdata.org` APIs), and `dcrwallet` CLI (`fundrawtransaction`); Vultisig integration is planned once `trustwallet/wallet-core`'s `src/Decred/` module is patched for `output_op_return` memos and canonical `transaction_id` hashing (note that the separate Trust Wallet consumer app discontinued native DCR support on 2026-09-15).
 - **Midgard:** Zero schema or core indexer changes required.
 
 ## 6. Security considerations
