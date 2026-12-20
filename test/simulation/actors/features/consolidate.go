@@ -2,6 +2,8 @@ package features
 
 import (
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"gitlab.com/mayachain/mayanode/common"
@@ -9,7 +11,6 @@ import (
 	. "gitlab.com/mayachain/mayanode/test/simulation/actors/common"
 	"gitlab.com/mayachain/mayanode/test/simulation/pkg/mayanode"
 	. "gitlab.com/mayachain/mayanode/test/simulation/pkg/types"
-	"gitlab.com/mayachain/mayanode/test/simulation/pkg/utxo"
 )
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -31,6 +32,9 @@ func Consolidate() *Actor {
 		// Mocknet may not mine that parent/child package until several minutes after broadcast.
 		NewConsolidateActor(common.DASHAsset, 15, 15*time.Minute),
 	)
+	if strings.EqualFold(os.Getenv("SIM_DCR"), "true") {
+		a.Children = append(a.Children, NewConsolidateActor(common.DCRAsset, 10, 5*time.Minute))
+	}
 
 	return &a
 }
@@ -104,13 +108,13 @@ func (a *ConsolidateActor) acquireUser(config *OpConfig) OpResult {
 			user.Release()
 			continue
 		}
-		utxoClient, ok := user.ChainClients[a.asset.Chain].(*utxo.Client)
+		gasClient, ok := user.ChainClients[a.asset.Chain].(interface{ GetGasSats() uint64 })
 		if !ok {
-			a.Log().Error().Msg("failed to cast chain client to utxo client")
+			a.Log().Error().Msg("chain client does not expose GetGasSats")
 			user.Release()
 			continue
 		}
-		feePerTx := utxoClient.GetGasSats()
+		feePerTx := gasClient.GetGasSats()
 		available := l1Acct.Coins.GetCoin(a.asset).Amount
 		donateAmount := available.MulUint64(2).QuoUint64(100) // 2% wallet amount per donation
 		requiredAmount := donateAmount.MulUint64(txCount).AddUint64(feePerTx * txCount)

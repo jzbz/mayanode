@@ -32,6 +32,7 @@ var chainRPCs = map[common.Chain]string{
 	common.BTCChain:  "http://localhost:18443",
 	common.BCHChain:  "http://localhost:28443",
 	common.DASHChain: "http://localhost:19898",
+	common.DCRChain:  envOrDefault("DCR_HOST", "https://localhost:18656"),
 	common.ETHChain:  "http://localhost:8545",
 	common.SOLChain:  "http://localhost:8899",
 	// common.KUJIChain: "localhost:9092", // Removed from simulation tests
@@ -154,6 +155,15 @@ func InitConfig(parallelism int) *OpConfig {
 
 	// wait for SOL to be funded by the solana-test-validator airdrop (entrypoint.sh)
 	waitForMasterFunding(master, common.SOLChain, 5*time.Minute, sdk.ZeroUint())
+
+	// wait for DCR master funding when opt-in SIM_DCR profile is enabled
+	if _, ok := liteClientConstructors[common.DCRChain]; ok {
+		requiredDCR := sdk.ZeroUint()
+		if len(c.UserAccounts) > 0 {
+			requiredDCR = sdk.NewUint(uint64(len(c.UserAccounts)) * 200 * common.One)
+		}
+		waitForMasterFunding(master, common.DCRChain, 5*time.Minute, requiredDCR)
+	}
 
 	// wait for DASH to be funded by the Dash genesis script (it happens after quorum setup)
 	if len(c.UserAccounts) > 0 {
@@ -282,6 +292,11 @@ func InitConfig(parallelism int) *OpConfig {
 				continue
 			}
 			chainSeedAmount = sdk.NewUint(10000 * common.One)
+		case common.DCRChain:
+			if _, ok := liteClientConstructors[common.DCRChain]; !ok {
+				continue
+			}
+			chainSeedAmount = sdk.NewUint(200 * common.One)
 		default:
 			continue // all other chains currently unsupported
 		}
@@ -301,6 +316,13 @@ func InitConfig(parallelism int) *OpConfig {
 ////////////////////////////////////////////////////////////////////////////////////////
 // Helpers
 ////////////////////////////////////////////////////////////////////////////////////////
+
+func envOrDefault(key, fallback string) string {
+	if val := strings.TrimSpace(os.Getenv(key)); val != "" {
+		return val
+	}
+	return fallback
+}
 
 func waitForMasterFunding(master *Account, chain common.Chain, timeout time.Duration, minAmount sdk.Uint) {
 	client, ok := master.ChainClients[chain]

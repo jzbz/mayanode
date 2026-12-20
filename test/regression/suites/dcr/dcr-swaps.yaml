@@ -1,0 +1,237 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-dcr-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pools
+asserts:
+  - .|length == 3
+  - .[]|select(.asset == "DCR.DCR")|.status == "Available"
+---
+type: check
+endpoint: http://localhost:1317/mayachain/inbound_addresses
+asserts:
+  - .[]|select(.chain == "DCR")|.address == "{{ addr_dcr_dog }}"
+  - .[]|select(.chain == "DCR")|.pub_key == "{{ pubkey_dog }}"
+  - .[]|select(.chain == "DCR")|.dust_threshold == "10000"
+---
+########################################################################################
+# Swap DCR.DCR -> MAYA.CACAO
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber > 2500000000000000
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/DCR.DCR
+asserts:
+  - .balance_asset|tonumber > 10000000000
+---
+########################################################################################
+# Swap MAYA.CACAO -> DCR.DCR (both P2PKH Rs... and P2SH Rc... destinations accepted)
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "=:DCR.DCR:{{ addr_dcr_fox }}"
+---
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "=:DCR.DCR:RcdEQX5ee4HPsRTrNxyTApHPVgEgDcyMSEv"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.chain == "DCR" and .to_address == "{{ addr_dcr_fox }}" and .coin.asset == "DCR.DCR" and (.coin.amount|tonumber > 0))]|length == 1'
+  - '[.[]|select(.chain == "DCR" and .to_address == "RcdEQX5ee4HPsRTrNxyTApHPVgEgDcyMSEv" and .coin.asset == "DCR.DCR" and (.coin.amount|tonumber > 0))]|length == 1'
+---
+########################################################################################
+# Double swap DCR.DCR -> BTC.BTC
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "100000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 2 }}" and .chain == "BTC" and .to_address == "{{ addr_btc_fox }}")]|length == 1'
+---
+########################################################################################
+# Dust inbound (< 10,000 atoms) is ignored
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 3 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "9999"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:BTC.BTC:{{ addr_btc_fox }}"
+    block_height: 3
+    finalise_height: 3
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 3 }}")]|length == 0'
+---
+########################################################################################
+# Unsupported destinations (BTC, P2PK Rk..., Ed25519 Re..., Schnorr RS...) are refunded
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 4 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:DCR.DCR:{{ addr_btc_fox }}"
+    block_height: 4
+    finalise_height: 4
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 5 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:DCR.DCR:Rk41wzTtp8e9WRD9vZmnGrbsEaSFmdsCtP1UQQfKUF388HW4Hn1BP"
+    block_height: 5
+    finalise_height: 5
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 6 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:DCR.DCR:ReXyoqwQvtdmnR5AZE8xmAD1YEx5h9o1PWW"
+    block_height: 6
+    finalise_height: 6
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 7 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:DCR.DCR:RSTqiJgUHbDsVt4yxVYyCcSqwMpMPnBJMUm"
+    block_height: 7
+    finalise_height: 7
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - '[.[]|select(.in_hash == "{{ observe_txid 4 }}" and .to_address == "{{ addr_dcr_fox }}" and (.memo|startswith("REFUND:")))]|length == 1'
+  - '[.[]|select(.in_hash == "{{ observe_txid 5 }}" and .to_address == "{{ addr_dcr_fox }}" and (.memo|startswith("REFUND:")))]|length == 1'
+  - '[.[]|select(.in_hash == "{{ observe_txid 6 }}" and .to_address == "{{ addr_dcr_fox }}" and (.memo|startswith("REFUND:")))]|length == 1'
+  - '[.[]|select(.in_hash == "{{ observe_txid 7 }}" and .to_address == "{{ addr_dcr_fox }}" and (.memo|startswith("REFUND:")))]|length == 1'

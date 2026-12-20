@@ -1,0 +1,100 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-dcr-pool-state.yaml" }}
+---
+type: create-blocks
+count: 1
+---
+########################################################################################
+# Quote endpoint enforces Decred PoS confirmation floor (>= 2) and supports >80B memos
+########################################################################################
+type: check
+endpoint: http://localhost:1317/mayachain/quote/swap
+params:
+  from_asset: DCR.DCR
+  to_asset: ETH.ETH
+  amount: 50000000
+  destination: {{ addr_eth_fox }}
+  streaming_interval: 1
+  streaming_quantity: 2
+asserts:
+  - .inbound_address == "{{ addr_dcr_dog }}"
+  - .inbound_confirmation_blocks|tonumber >= 2
+  - .expected_amount_out|tonumber > 0
+  - .memo|startswith("=:")
+  - (.memo|length) <= 255
+---
+########################################################################################
+# A CACAO-side LP add with an invalid DCR asset address (BTC or P2PK Rk...) is rejected
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "+:DCR.DCR:1EUXSxuUVy2PC5enGXR1a3yxbEjNWMHuem"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="refund")]|length == 1'
+  - .txs[].result.events[]|select(.type=="refund")|.reason|contains("is not a DCR address")
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/DCR.DCR/liquidity_providers
+asserts:
+  - '[.[]|select(.cacao_address == "{{ addr_maya_fox }}")]|length == 0'
+---
+########################################################################################
+# A valid regnet DCR asset address creates pending LP state, completed by DCR inbound
+########################################################################################
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "+:DCR.DCR:{{ addr_dcr_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/DCR.DCR/liquidity_provider/{{ addr_maya_fox }}
+asserts:
+  - .asset == "DCR.DCR"
+  - .asset_address == "{{ addr_dcr_fox }}"
+  - .pending_cacao == "10000000000"
+  - .units == "0"
+---
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "100000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "+:DCR.DCR:{{ addr_maya_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/DCR.DCR/liquidity_provider/{{ addr_maya_fox }}
+asserts:
+  - .pending_cacao == "0"
+  - .pending_asset == "0"
+  - .units|tonumber > 0

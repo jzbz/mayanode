@@ -1,0 +1,175 @@
+{{ template "default-state.yaml" }}
+---
+{{ template "btc-eth-dcr-pool-state.yaml" }}
+---
+# The network starts at 1.136.0, below the DCR activation version (1.137.0):
+# this binary must behave identically to a binary without DCR. A legacy invalid
+# DCR MAYAName alias (accepted while DCR was unknown) and its DCR preferred_asset
+# are cleaned up by migrateStoreV137DCRAliases at 1.137.0, while a valid regnet
+# Rs... alias is preserved.
+type: state
+genesis:
+  app_state:
+    mayachain:
+      store_version: "136"
+      node_accounts:
+        - node_address: {{ addr_maya_dog }}
+          version: "1.136.0"
+      mayanames:
+        - name: legacy
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "DCR.DCR"
+          aliases:
+            - chain: BTC
+              address: {{ addr_btc_cat }}
+            - chain: DCR
+              address: 1EUXSxuUVy2PC5enGXR1a3yxbEjNWMHuem
+        - name: decred
+          expire_block_height: "100000000"
+          owner: "{{ addr_maya_cat }}"
+          preferred_asset: "BTC.BTC"
+          aliases:
+            - chain: DCR
+              address: {{ addr_dcr_cat }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .current == "1.136.0"
+---
+########################################################################################
+# 1.136.0: a DCR observation fails ValidateBasic (code 6) and never lands
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 1 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+    block_height: 1
+    finalise_height: 1
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - (.txs // [])|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/DCR.DCR
+asserts:
+  - .balance_asset == "10000000000"
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber == 2500000000000000
+---
+# A Decred Rs... address is unknown at 1.136.0: swap memo fails and refunds
+type: tx-deposit
+signer: {{ addr_maya_fox }}
+coins:
+  - amount: "10000000000"
+    asset: "cacao"
+memo: "=:DCR.DCR:{{ addr_dcr_fox }}"
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/queue/outbound
+asserts:
+  - .|length == 0
+---
+type: check
+endpoint: http://localhost:1317/mayachain/block
+asserts:
+  - '[.txs[].result.events[]|select(.type=="refund")]|length == 1'
+---
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/legacy
+asserts:
+  - .aliases|length == 2
+---
+########################################################################################
+# Upgrade to 1.137.0 triggers migrateStoreV137DCRAliases
+########################################################################################
+type: tx-version
+signer: {{ addr_maya_dog }}
+version: "1.137.0"
+---
+type: create-blocks
+count: 2
+---
+type: check
+endpoint: http://localhost:1317/mayachain/version
+asserts:
+  - .next == "1.137.0"
+---
+# Invalid DCR alias removed and preferred_asset cleared; BTC alias preserved
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/legacy
+asserts:
+  - .aliases|length == 1
+  - .aliases[0].chain == "BTC"
+  - (.preferred_asset // "") == ""
+---
+# Valid regnet DCR alias preserved
+type: check
+endpoint: http://localhost:1317/mayachain/mayaname/decred
+asserts:
+  - .aliases|length == 1
+  - .aliases[0].address == "{{ addr_dcr_cat }}"
+---
+########################################################################################
+# 1.137.0: the same DCR observation is accepted and swaps DCR -> CACAO
+########################################################################################
+type: tx-observed-in
+signer: {{ addr_maya_dog }}
+txs:
+  - tx:
+      id: "{{ observe_txid 2 }}"
+      chain: DCR
+      from_address: {{ addr_dcr_fox }}
+      to_address: {{ addr_dcr_dog }}
+      coins:
+        - amount: "50000000"
+          asset: "DCR.DCR"
+          decimals: 8
+      gas:
+        - amount: "15000"
+          asset: "DCR.DCR"
+      memo: "=:MAYA.CACAO:{{ addr_maya_fox }}"
+    block_height: 2
+    finalise_height: 2
+    observed_pub_key: {{ pubkey_dog }}
+---
+type: create-blocks
+count: 1
+---
+type: check
+endpoint: http://localhost:1317/mayachain/pool/DCR.DCR
+asserts:
+  - .balance_asset|tonumber > 10000000000
+---
+type: check
+endpoint: http://localhost:1317/cosmos/bank/v1beta1/balances/{{ addr_maya_fox }}
+asserts:
+  - .balances[]|select(.denom == "cacao")|.amount|tonumber > 2499998000000000

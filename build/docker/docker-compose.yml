@@ -633,19 +633,23 @@ services:
         DOCKER_MIRROR: ${DOCKER_MIRROR:-}
     image: mayanode-decred-mocknet:2.1.7
     restart: unless-stopped
-    command:
-      - --regnet
-      - --txindex
-      - --appdata=/var/data/decred
-      - --rpclisten=0.0.0.0:18656
-      - --altdnsnames=decred,decred-daemon,localhost
-      - --rpcuser=mayachain
-      - --rpcpass=password
-      - --nolisten
+    environment:
+      DCR_USER: ${DCR_USER:-mayachain}
+      DCR_PASSWORD: ${DCR_PASSWORD:-password}
+      DCR_RPC_PORT: "18656"
+      DCR_VOTER_CTL_PORT: "18657"
+      DCR_MASTER_ADDR: ${DCR_MASTER_ADDR:-RsDv2wa4mz77MyAuDJrzXjqyF5Ht1Fnn65k}
+      BLOCK_TIME: ${DCR_BLOCK_TIME:-${BLOCK_TIME:-1}}
     volumes:
       - decred-data:/var/data/decred
     ports:
       - 18656:18656
+      - 18657:18657
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:18657/status | grep -q '\"ready\":true'"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
   # ------------------------------ zebra ------------------------------
 

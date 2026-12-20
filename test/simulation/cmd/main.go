@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -16,6 +18,7 @@ import (
 	"gitlab.com/mayachain/mayanode/test/simulation/actors/features"
 	"gitlab.com/mayachain/mayanode/test/simulation/pkg/cardano"
 	"gitlab.com/mayachain/mayanode/test/simulation/pkg/dag"
+	"gitlab.com/mayachain/mayanode/test/simulation/pkg/decred"
 	"gitlab.com/mayachain/mayanode/test/simulation/pkg/evm"
 	"gitlab.com/mayachain/mayanode/test/simulation/pkg/solana"
 	"gitlab.com/mayachain/mayanode/test/simulation/pkg/thorchain"
@@ -97,6 +100,13 @@ func main() {
 		static.Chains = append(static.Chains, common.TRONChain)
 	}
 
+	// DCR is opt-in (mocknet profile "decred", DCR_DISABLED=false on bifrost at v1.137.0+)
+	if strings.EqualFold(os.Getenv("SIM_DCR"), "true") {
+		waitForDCRVoterReadiness(envOrDefault("DCR_VOTER_CTL_ENDPOINT", "http://localhost:18657"))
+		liteClientConstructors[common.DCRChain] = decred.NewConstructor(chainRPCs[common.DCRChain])
+		static.Chains = append(static.Chains, common.DCRChain)
+	}
+
 	// combine all actor dags for the complete test run
 	root := &Actor{Name: "root"}
 	root.Append(static.Bootstrap())
@@ -138,4 +148,32 @@ func main() {
 
 	// run the simulation
 	dag.Execute(cfg, root, parallelismInt)
+}
+
+func waitForDCRVoterReadiness(ctlEndpoint string) {
+	statusURL := strings.TrimRight(ctlEndpoint, "/") + "/status"
+	deadline := time.Now().Add(5 * time.Minute)
+	client := &http.Client{Timeout: 5 * time.Second}
+	for {
+		if time.Now().After(deadline) {
+			log.Fatal().Str("url", statusURL).Msg("timed out waiting for decred regnet voter to be ready")
+		}
+		res, err := client.Get(statusURL)
+		if err == nil && res.StatusCode == http.StatusOK {
+			var status struct {
+				Ready  bool   `json:"ready"`
+				Height uint32 `json:"height"`
+			}
+			decErr := json.NewDecoder(res.Body).Decode(&status)
+			res.Body.Close()
+			if decErr == nil && status.Ready && status.Height > 0 {
+				log.Info().Uint32("height", status.Height).Msg("decred regnet voter ready")
+				return
+			}
+		} else if res != nil {
+			res.Body.Close()
+		}
+		log.Info().Str("url", statusURL).Msg("waiting for decred regnet voter to be ready")
+		time.Sleep(time.Second)
+	}
 }
