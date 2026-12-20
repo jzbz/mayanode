@@ -29,6 +29,7 @@ volumes:
   config:
   tokenbridge-data:
   cardano-data:
+  decred-data:
   tron-shared:
 
 ########################################################################################
@@ -79,7 +80,7 @@ services:
       CHAIN_RPC: mayanode:26657
       BTC_HOST: ${BTC_HOST:-bitcoin:18443}
       BCH_HOST: ${BCH_HOST:-bitcoin-cash:28443}
-      DCR_HOST: ${DCR_HOST:-http://decred:18656}
+      DCR_HOST: ${DCR_HOST:-https://decred:18656}
       ETH_HOST: ${ETH_HOST:-http://ethereum:8545}
       ARB_HOST: ${ARB_HOST:-http://arbitrum:8547}
       BSC_HOST: ${BSC_HOST:-http://binance-smart:8545}
@@ -171,8 +172,8 @@ services:
       BCH_DISABLED: ${BCH_DISABLED:-false}
       # DCR is opt-in (activated at 1.137.0): run with --profile decred and DCR_DISABLED=false
       DCR_DISABLED: ${DCR_DISABLED:-true}
-      DCR_HOST: ${DCR_HOST:-http://decred:18656}
-      DCR_TLS_CERT_PATH: ${DCR_TLS_CERT_PATH:-}
+      DCR_HOST: ${DCR_HOST:-https://decred:18656}
+      DCR_TLS_CERT_PATH: ${DCR_TLS_CERT_PATH:-/var/data/decred/rpc.cert}
       DASH_HOST: ${DASH_HOST:-dash1:19898}
       ZCASH_HOST: ${ZCASH_HOST:-zebra:18232}
       ETH_HOST: ${ETH_HOST:-http://ethereum:8545}
@@ -245,6 +246,7 @@ services:
       - "../scripts:/docker/scripts"
       - bifrost:/var/data/bifrost
       - mayanode:/root/.mayanode
+      - decred-data:/var/data/decred:ro
       - tron-shared:/tron-shared:ro
     # command: ["bifrost", "-p", "--log-level=info"]
     command: ["bifrost", "-p", "--log-level=debug"]
@@ -624,16 +626,24 @@ services:
     container_name: decred
     profiles:
       - decred
-    image: decred/dcrd:v2.0.5
+    build:
+      context: ./mocknet/decred
+      dockerfile: Dockerfile
+      args:
+        DOCKER_MIRROR: ${DOCKER_MIRROR:-}
+    image: mayanode-decred-mocknet:2.1.7
     restart: unless-stopped
     command:
       - --regnet
       - --txindex
-      - --notls
+      - --appdata=/var/data/decred
       - --rpclisten=0.0.0.0:18656
+      - --altdnsnames=decred,decred-daemon,localhost
       - --rpcuser=mayachain
       - --rpcpass=password
       - --nolisten
+    volumes:
+      - decred-data:/var/data/decred
     ports:
       - 18656:18656
 
