@@ -1,7 +1,7 @@
 # New Chain Integrations
 
 Chain documents: [Zcash](zcash.md), [BNB Smart Chain](bsc.md), [Bitcoin Cash](bitcoincash.md),
-[TRON](tron.md), [Solana](solana.md). The code checklist for a new chain, including the
+[TRON](tron.md), [Solana](solana.md), [Decred](decred.md). The code checklist for a new chain, including the
 activation rules for chains added after launch, is in [`docs/newchain.md`](../newchain.md).
 
 Integrating a new chain into MAYAChain is an inherently risky process. MAYAChain inherits the risks (and value) from each chain it connects. Node operators take on risk and cost by adding new chains. Chains should be economically-significant, acceptable risk, and reasonable cost to be considered.

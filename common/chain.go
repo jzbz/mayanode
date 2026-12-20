@@ -40,6 +40,8 @@ var (
 	TRONChain = Chain("TRON")
 	// SOLChain is Solana. Activated at network version 1.136.0 (chain_activation.go).
 	SOLChain = Chain("SOL")
+	// DCRChain is Decred. Activated at network version 1.137.0 (chain_activation.go).
+	DCRChain = Chain("DCR")
 
 	SigningAlgoSecp256k1 = SigningAlgo("secp256k1")
 	SigningAlgoEd25519   = SigningAlgo("ed25519")
@@ -60,6 +62,7 @@ var AllChains = Chains{
 	BCHChain,
 	TRONChain,
 	SOLChain,
+	DCRChain,
 }
 
 type SigningAlgo string
@@ -137,10 +140,14 @@ func GetEVMChains() []Chain {
 // Chains not yet activated at the network version (see Chain.IsActivated) are
 // left out.
 func GetUTXOChains() []Chain {
+	chains := []Chain{BTCChain, DASHChain, ZECChain, ADAChain}
 	if BCHChain.IsActivated() {
-		return []Chain{BTCChain, DASHChain, ZECChain, ADAChain, BCHChain}
+		chains = append(chains, BCHChain)
 	}
-	return []Chain{BTCChain, DASHChain, ZECChain, ADAChain}
+	if DCRChain.IsActivated() {
+		chains = append(chains, DCRChain)
+	}
+	return chains
 }
 
 // IsEVM returns true if given chain is an EVM chain.
@@ -257,6 +264,11 @@ func (c Chain) GetGasAsset() Asset {
 			return SOLAsset
 		}
 		return EmptyAsset
+	case DCRChain:
+		if c.IsActivated() {
+			return DCRAsset
+		}
+		return EmptyAsset
 	default:
 		return EmptyAsset
 	}
@@ -305,6 +317,11 @@ func (c Chain) GetGasUnits() (gasRateUnits string, gasRateUnitsPerOne cosmos.Uin
 			return "lamport", cosmos.NewUint(1e9) // SOL uses 9 decimals
 		}
 		return "", cosmos.OneUint()
+	case DCRChain:
+		if c.IsActivated() {
+			return "satsperbyte", cosmos.NewUint(1e8)
+		}
+		return "", cosmos.OneUint()
 	default:
 		return "", cosmos.OneUint() // Avoid any divide-by-zero.
 	}
@@ -345,6 +362,10 @@ func (c Chain) GetGasAssetDecimal() int64 {
 // IsValidAddress make sure the address is correct for the chain
 // And this also make sure testnet doesn't use mainnet address vice versa
 func (c Chain) IsValidAddress(addr Address) bool {
+	if c.Equals(DCRChain) && c.IsActivated() {
+		_, params, ok := decodeDCRAddressV137(addr.String())
+		return ok && params.Net == dcrNetworkParamsV137().Net
+	}
 	network := CurrentChainNetwork
 	prefix := c.AddressPrefix(network)
 	return strings.HasPrefix(addr.String(), prefix)
@@ -385,6 +406,10 @@ func (c Chain) AddressPrefix(cn ChainNetwork) string {
 			return "tm"
 		case ADAChain:
 			return "addr_test1"
+		case DCRChain:
+			if c.IsActivated() {
+				return "Rs"
+			}
 		}
 	case TestNet:
 		switch c {
@@ -411,6 +436,10 @@ func (c Chain) AddressPrefix(cn ChainNetwork) string {
 			return "tm"
 		case ADAChain:
 			return "addr_test1"
+		case DCRChain:
+			if c.IsActivated() {
+				return "Ts"
+			}
 		}
 	case StageNet:
 		switch c {
@@ -436,6 +465,10 @@ func (c Chain) AddressPrefix(cn ChainNetwork) string {
 			return "t"
 		case ADAChain:
 			return "addr1"
+		case DCRChain:
+			if c.IsActivated() {
+				return "Ds"
+			}
 		}
 	case MainNet:
 		switch c {
@@ -461,6 +494,10 @@ func (c Chain) AddressPrefix(cn ChainNetwork) string {
 			return "t"
 		case ADAChain:
 			return "addr1"
+		case DCRChain:
+			if c.IsActivated() {
+				return "Ds"
+			}
 		}
 	}
 	return ""
@@ -511,6 +548,12 @@ func (c Chain) DustThreshold() cosmos.Uint {
 			return cosmos.NewUint(100_000)
 		}
 		return cosmos.NewUint(0)
+	case DCRChain:
+		// 0.0001 DCR (10,000 atoms), safely above dcrd's 6,030-atom P2PKH dust rule.
+		if c.IsActivated() {
+			return cosmos.NewUint(10_000)
+		}
+		return cosmos.NewUint(0)
 	default:
 		return cosmos.NewUint(0)
 	}
@@ -533,6 +576,13 @@ func (c Chain) MaxMemoLength(dest Address) int {
 		// with any supported txid.
 		if c.IsActivated() {
 			return 220
+		}
+		return constants.MaxMayaMemoSize
+	case DCRChain:
+		// Decred relays version-0 OP_RETURN up to 256 bytes (MaxDataCarrierSizeV0);
+		// cap at 255 bytes so every memo fits a canonical 1-byte OP_PUSHDATA1 push.
+		if c.IsActivated() {
+			return 255
 		}
 		return constants.MaxMayaMemoSize
 	default:
@@ -592,6 +642,11 @@ func (c Chain) DefaultCoinbase() float64 {
 			return 3.125 // halving every 210,000 blocks
 		}
 		return 0
+	case DCRChain:
+		if c.IsActivated() {
+			return 5.0 // total block subsidy across PoW + PoS + Treasury (~4.95 DCR)
+		}
+		return 0
 	default:
 		return 0
 	}
@@ -643,6 +698,11 @@ func (c Chain) ApproximateBlockMilliseconds() int64 {
 			return 300 // ~265-300ms measured since SIMD-0525 (THORNode; was 400)
 		}
 		return 0
+	case DCRChain:
+		if c.IsActivated() {
+			return 300_000 // 5 minutes
+		}
+		return 0
 	default:
 		return 0
 	}
@@ -687,6 +747,11 @@ func (c Chain) InboundNotes() string {
 	case SOLChain:
 		if c.IsActivated() {
 			return "Send SOL to the inbound_address with a System Program transfer and exactly one Memo Program instruction holding the memo. Only one System transfer to the inbound_address per transaction is credited. SPL tokens, transfers made by other programs (CPI) and TransferWithSeed are not credited and are lost. Do not send below 0.001 SOL."
+		}
+		return ""
+	case DCRChain:
+		if c.IsActivated() {
+			return "Send DCR to the inbound_address (Ds...) with the memo in a version-0 0-atom OP_RETURN output, limited to 255 bytes. Only canonical P2PKH (Ds...) and P2SH (Dc...) addresses are accepted as destinations or refund addresses; bare P2PK (Dk...), Ed25519 (De...), and Schnorr (DS...) addresses are rejected. The first input must spend a single-key version-0 P2PKH or P2SH output. Do not use stake, treasury, or non-zero script-version outputs. Do not send below the dust threshold (0.0001 DCR). Deposits require PoS stakeholder vote approval."
 		}
 		return ""
 	case XRDChain:

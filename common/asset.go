@@ -91,6 +91,8 @@ var (
 	ADAAsset = Asset{Chain: ADAChain, Symbol: "ADA", Ticker: "ADA", Synth: false}
 	// SOLAsset SOL (Solana). No short code.
 	SOLAsset = Asset{Chain: SOLChain, Symbol: "SOL", Ticker: "SOL", Synth: false}
+	// DCRAsset DCR (Decred). No short code.
+	DCRAsset = Asset{Chain: DCRChain, Symbol: "DCR", Ticker: "DCR", Synth: false}
 
 	// BaseNative CACAO on mayachain
 	BaseNative  = Asset{Chain: BASEChain, Symbol: "CACAO", Ticker: "CACAO", Synth: false}

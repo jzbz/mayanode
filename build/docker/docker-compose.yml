@@ -79,6 +79,7 @@ services:
       CHAIN_RPC: mayanode:26657
       BTC_HOST: ${BTC_HOST:-bitcoin:18443}
       BCH_HOST: ${BCH_HOST:-bitcoin-cash:28443}
+      DCR_HOST: ${DCR_HOST:-http://decred:18656}
       ETH_HOST: ${ETH_HOST:-http://ethereum:8545}
       ARB_HOST: ${ARB_HOST:-http://arbitrum:8547}
       BSC_HOST: ${BSC_HOST:-http://binance-smart:8545}
@@ -168,6 +169,10 @@ services:
       BTC_HOST: ${BTC_HOST:-bitcoin:18443}
       BCH_HOST: ${BCH_HOST:-bitcoin-cash:28443}
       BCH_DISABLED: ${BCH_DISABLED:-false}
+      # DCR is opt-in (activated at 1.137.0): run with --profile decred and DCR_DISABLED=false
+      DCR_DISABLED: ${DCR_DISABLED:-true}
+      DCR_HOST: ${DCR_HOST:-http://decred:18656}
+      DCR_TLS_CERT_PATH: ${DCR_TLS_CERT_PATH:-}
       DASH_HOST: ${DASH_HOST:-dash1:19898}
       ZCASH_HOST: ${ZCASH_HOST:-zebra:18232}
       ETH_HOST: ${ETH_HOST:-http://ethereum:8545}
@@ -612,6 +617,25 @@ services:
     ports:
       - 28443:28443
     entrypoint: /start-bch.sh
+
+  # ------------------------------ decred ------------------------------
+
+  decred:
+    container_name: decred
+    profiles:
+      - decred
+    image: decred/dcrd:v2.0.5
+    restart: unless-stopped
+    command:
+      - --regnet
+      - --txindex
+      - --notls
+      - --rpclisten=0.0.0.0:18656
+      - --rpcuser=mayachain
+      - --rpcpass=password
+      - --nolisten
+    ports:
+      - 18656:18656
 
   # ------------------------------ zebra ------------------------------
 

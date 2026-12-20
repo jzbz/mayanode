@@ -417,9 +417,9 @@ func quoteInboundInfo(ctx cosmos.Context, mgr *Mgrs, amount sdk.Uint, chain comm
 		confirmations = int64(cosmos.NewUintFromBigInt(gasAssetAmountWei).MulUint64(2).Quo(confValue).Uint64())
 	}
 
-	// max confirmation adjustment for btc, eth, zec, dash and bch
+	// max confirmation adjustment for btc, eth, zec, dash, bch, and dcr
 	if chain.Equals(common.BTCChain) || chain.Equals(common.ETHChain) || chain.Equals(common.ZECChain) || chain.Equals(common.DASHChain) ||
-		chain.Equals(common.BCHChain) {
+		chain.Equals(common.BCHChain) || chain.Equals(common.DCRChain) {
 		maxConfKey := fmt.Sprintf("MaxConfirmations-%s", chain.String())
 		maxConfirmations, err := mgr.Keeper().GetMimir(ctx, maxConfKey)
 		if maxConfirmations < 0 || err != nil {
@@ -438,6 +438,9 @@ func quoteInboundInfo(ctx cosmos.Context, mgr *Mgrs, amount sdk.Uint, chain comm
 		// BCH hashrate is small and rentable: never quote fewer blocks than the
 		// bifrost floor (bifrost.chains.bch.min_confirmations).
 		common.BCHChain: 6,
+		// DCR waits 1 PoS vote approval + bifrost.chains.dcr.min_confirmations (1)
+		// = 2 blocks above inclusion.
+		common.DCRChain: 2,
 	}
 	if floor := confFloor[chain]; confirmations < floor {
 		confirmations = floor

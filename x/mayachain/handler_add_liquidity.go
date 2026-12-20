@@ -53,6 +53,8 @@ func (h AddLiquidityHandler) Run(ctx cosmos.Context, m cosmos.Msg) (*cosmos.Resu
 func (h AddLiquidityHandler) validate(ctx cosmos.Context, msg MsgAddLiquidity) error {
 	version := h.mgr.GetVersion()
 	switch {
+	case version.GTE(semver.MustParse("1.137.0")): // DCR asset address must be version-0 P2PKH/P2SH
+		return h.validateV137(ctx, msg, version)
 	case version.GTE(semver.MustParse("1.136.0")): // BCH asset address must be CashAddr
 		return h.validateV136(ctx, msg, version)
 	case version.GTE(semver.MustParse("1.128.0")): // remove-savers
@@ -76,6 +78,15 @@ func (h AddLiquidityHandler) validate(ctx cosmos.Context, msg MsgAddLiquidity) e
 	default:
 		return errBadVersion
 	}
+}
+
+// validateV137 adds the DCR asset address check to validateV136.
+func (h AddLiquidityHandler) validateV137(ctx cosmos.Context, msg MsgAddLiquidity, version semver.Version) error {
+	if msg.Asset.GetChain().Equals(common.DCRChain) && !msg.AssetAddress.IsEmpty() &&
+		!msg.AssetAddress.IsChain(common.DCRChain, version) {
+		return fmt.Errorf("asset address %s is not a DCR address", msg.AssetAddress)
+	}
+	return h.validateV136(ctx, msg, version)
 }
 
 // validateV136 adds the BCH asset address check and the asset address network

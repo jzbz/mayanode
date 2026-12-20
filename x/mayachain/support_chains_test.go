@@ -22,7 +22,9 @@ func (SupportChainsSuite) TestGetSupportChains(c *C) {
 		{"1.129.0", SUPPORT_CHAINS_V129.Strings()},
 		{"1.135.0", SUPPORT_CHAINS_V129.Strings()},
 		{"1.135.99", SUPPORT_CHAINS_V129.Strings()},
-		{"1.136.0", SUPPORT_CHAINS_VCURRENT.Strings()},
+		{"1.136.0", SUPPORT_CHAINS_V136.Strings()},
+		{"1.136.99", SUPPORT_CHAINS_V136.Strings()},
+		{"1.137.0", SUPPORT_CHAINS_VCURRENT.Strings()},
 		{"1.999.0", SUPPORT_CHAINS_VCURRENT.Strings()},
 	}
 	for _, tc := range testCases {
@@ -46,13 +48,25 @@ func (SupportChainsSuite) TestSupportChainsV136(c *C) {
 	v136Chains := common.Chains{common.BSCChain, common.BCHChain, common.TRONChain, common.SOLChain}
 	for _, chain := range v136Chains {
 		c.Check(SUPPORT_CHAINS_V129.Has(chain), Equals, false, Commentf("%s", chain))
-		c.Check(SUPPORT_CHAINS_VCURRENT.Has(chain), Equals, true, Commentf("%s", chain))
+		c.Check(SUPPORT_CHAINS_V136.Has(chain), Equals, true, Commentf("%s", chain))
 		c.Check(GetSupportChains(semver.MustParse("1.135.0")).Has(chain), Equals, false, Commentf("%s", chain))
 		c.Check(GetSupportChains(semver.MustParse("1.136.0")).Has(chain), Equals, true, Commentf("%s", chain))
 	}
-	// VCURRENT = V129 + the V136 chains
-	c.Check(len(SUPPORT_CHAINS_VCURRENT), Equals, len(SUPPORT_CHAINS_V129)+len(v136Chains))
+	// V136 = V129 + the V136 chains
+	c.Check(len(SUPPORT_CHAINS_V136), Equals, len(SUPPORT_CHAINS_V129)+len(v136Chains))
 	for _, chain := range SUPPORT_CHAINS_V129 {
+		c.Check(SUPPORT_CHAINS_V136.Has(chain), Equals, true, Commentf("%s", chain))
+	}
+}
+
+// DCR joins the genesis chain list from 1.137.0 only.
+func (SupportChainsSuite) TestSupportChainsV137(c *C) {
+	c.Check(SUPPORT_CHAINS_V136.Has(common.DCRChain), Equals, false)
+	c.Check(SUPPORT_CHAINS_VCURRENT.Has(common.DCRChain), Equals, true)
+	c.Check(GetSupportChains(semver.MustParse("1.136.0")).Has(common.DCRChain), Equals, false)
+	c.Check(GetSupportChains(semver.MustParse("1.137.0")).Has(common.DCRChain), Equals, true)
+	c.Check(len(SUPPORT_CHAINS_VCURRENT), Equals, len(SUPPORT_CHAINS_V136)+1)
+	for _, chain := range SUPPORT_CHAINS_V136 {
 		c.Check(SUPPORT_CHAINS_VCURRENT.Has(chain), Equals, true, Commentf("%s", chain))
 	}
 }

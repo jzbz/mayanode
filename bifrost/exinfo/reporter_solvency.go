@@ -74,9 +74,9 @@ func (r *solvencyReporter) Collect(from triggeredFrom, height int64) (ExInfoBatc
 		return nil, fmt.Errorf("invalid exinfo height after cadence normalization: %d", height)
 	}
 	queryHeight := big.NewInt(reportHeight)
-	if r.client.GetChain().Equals(common.ADAChain) || r.client.GetChain().Equals(common.SOLChain) {
-		// Cardano balance lookups are against the current UTXO set; Solana
-		// balances are read at the latest finalized slot
+	if r.client.GetChain().Equals(common.ADAChain) || r.client.GetChain().Equals(common.SOLChain) || r.client.GetChain().Equals(common.DCRChain) {
+		// Cardano and Decred balance lookups are against the current consensus UTXO
+		// set; Solana balances are read at the latest finalized slot
 		queryHeight = nil
 	}
 	for _, asgard := range chainVaults {
@@ -254,7 +254,7 @@ func (r *solvencyReporter) solvencyBlocks() int64 {
 		return 1000
 	case common.DASHChain, common.ADAChain:
 		return 5
-	case common.BTCChain, common.BCHChain:
+	case common.BTCChain, common.BCHChain, common.DCRChain:
 		return 2
 	default:
 		return 1

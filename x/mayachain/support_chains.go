@@ -8,8 +8,10 @@ import (
 
 func GetSupportChains(version semver.Version) common.Chains {
 	switch {
-	case version.GTE(semver.MustParse("1.136.0")): // V136 chain port
+	case version.GTE(semver.MustParse("1.137.0")): // DCR
 		return SUPPORT_CHAINS_VCURRENT
+	case version.GTE(semver.MustParse("1.136.0")): // V136 chain port
+		return SUPPORT_CHAINS_V136
 	case version.GTE(semver.MustParse("1.129.0")): // ADA
 		return SUPPORT_CHAINS_V129
 	case version.GTE(semver.MustParse("1.120.0")): // zcash

@@ -24,6 +24,7 @@ import (
 	"github.com/btcsuite/btcutil"
 	"github.com/btcsuite/btcutil/bech32"
 	"github.com/cosmos/cosmos-sdk/crypto/codec"
+	"github.com/decred/dcrd/txscript/v4/stdaddr"
 	bchchaincfg "github.com/gcash/bchd/chaincfg"
 	"github.com/gcash/bchutil"
 	"github.com/mr-tron/base58"
@@ -221,6 +222,25 @@ func (pubKey PubKey) GetAddress(chain Chain) (Address, error) {
 			return NoAddress, fmt.Errorf("fail to encode the address, err: %w", err)
 		}
 		addressString = addr.String()
+	case DCRChain:
+		pk, err := cosmos.GetPubKeyFromBech32(cosmos.Bech32PubKeyTypeAccPub, string(pubKey))
+		if err != nil {
+			return NoAddress, err
+		}
+		if SigningAlgo(pk.Type()) != SigningAlgoSecp256k1 {
+			return NoAddress, fmt.Errorf("DCR address derivation requires secp256k1 pubkey")
+		}
+		params := dcrChainParamsForNetwork(chainNetwork)
+		if params == nil {
+			return NoAddress, fmt.Errorf("no DCR network for chain network %d", chainNetwork)
+		}
+		// Derive from raw compressed pubkey bytes so stdaddr hashes with
+		// RIPEMD160(BLAKE256(pk)) rather than pk.Address().Bytes() (SHA-256).
+		pubAddr, err := stdaddr.NewAddressPubKeyEcdsaSecp256k1V0Raw(pk.Bytes(), params)
+		if err != nil {
+			return NoAddress, fmt.Errorf("fail to derive DCR pubkey address: %w", err)
+		}
+		addressString = pubAddr.AddressPubKeyHash().String()
 	case ADAChain:
 		pk, err := cosmos.GetPubKeyFromBech32(cosmos.Bech32PubKeyTypeAccPub, string(pubKey))
 		if err != nil {

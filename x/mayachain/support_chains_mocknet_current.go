@@ -21,6 +21,7 @@ var SUPPORT_CHAINS_VCURRENT = common.Chains{
 	common.BCHChain,
 	common.TRONChain,
 	common.SOLChain,
+	common.DCRChain,
 	// Smoke
 	// common.AVAXChain,
 	// common.BNBChain,

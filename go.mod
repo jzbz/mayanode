@@ -82,8 +82,8 @@ require (
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
 	github.com/davidlazar/go-crypto v0.0.0-20200604182044-b73af7476f6c // indirect
 	github.com/deckarep/golang-set v1.8.0
-	github.com/decred/dcrd/dcrec/edwards/v2 v2.0.3
-	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.3.0
+	github.com/decred/dcrd/dcrec/edwards/v2 v2.0.4
+	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.0
 	github.com/desertbit/timer v0.0.0-20180107155436-c41aec40b27f // indirect
 	github.com/dgraph-io/badger/v2 v2.2007.4 // indirect
 	github.com/dgraph-io/ristretto v0.1.1 // indirect
@@ -342,6 +342,20 @@ require (
 require (
 	github.com/cometbft/cometbft v0.38.6
 	github.com/cosmos/gogoproto v1.4.11 // indirect
+	github.com/decred/base58 v1.0.6
+	github.com/decred/dcrd/blockchain/standalone/v2 v2.3.0
+	github.com/decred/dcrd/chaincfg/chainhash v1.0.5
+	github.com/decred/dcrd/chaincfg/v3 v3.3.0
+	github.com/decred/dcrd/crypto/rand v1.0.1
+	github.com/decred/dcrd/crypto/ripemd160 v1.0.2
+	github.com/decred/dcrd/dcrec v1.0.1
+	github.com/decred/dcrd/dcrjson/v4 v4.2.0
+	github.com/decred/dcrd/dcrutil/v4 v4.0.3
+	github.com/decred/dcrd/rpc/jsonrpc/types/v4 v4.4.0
+	github.com/decred/dcrd/txscript/v4 v4.1.2
+	github.com/decred/dcrd/wire v1.8.0
+	github.com/decred/slog v1.2.0
+	lukechampine.com/blake3 v1.3.0
 )
 
 replace (

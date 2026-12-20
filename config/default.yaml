@@ -96,6 +96,7 @@ bifrost:
       chain_host: ""
       chain_network: ""
       rpc_host: ""
+      tls_cert_path: ""
       cosmos_grpc_host: ""
       cosmos_grpc_tls: ""
       opt_to_retire: false
@@ -373,6 +374,27 @@ bifrost:
         # verbose getblock of a large (ABLA) block is slow
         http_request_timeout: 120s
         http_request_read_timeout: 120s
+      mempool_tx_id_cache_size: 0
+      scanner_leveldb: *default-leveldb
+    dcr:
+      <<: *default-chain
+      chain_id: DCR
+      # enabled by operators once the network runs 1.137.0 (docs/chains/decred.md)
+      disabled: true
+      # TLS certificate PEM (dcrd rpc.cert) for verifying non-loopback dcrd HTTPS RPC
+      tls_cert_path: ""
+      # 1 extra voted block on top of PoS vote approval = 2 PoS approvals / 3 raw blocks (~15 min)
+      min_confirmations: 1
+      # dcrd DefaultMinRelayTxFee is 10,000 atoms / 1,000 B (10 atoms/byte)
+      min_sats_per_byte: 10
+      max_sats_per_byte: 500
+      solvency_blocks: 2
+      block_scanner:
+        <<: *default-block-scanner
+        chain_id: DCR
+        max_reorg_rescan_blocks: 144 # ~12h at 5-min target block time
+        http_request_timeout: 30s
+        http_request_read_timeout: 30s
       mempool_tx_id_cache_size: 0
       scanner_leveldb: *default-leveldb
     zec:

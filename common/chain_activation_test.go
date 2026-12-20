@@ -38,10 +38,18 @@ func (s *ChainActivationSuite) TestActivationTable(c *C) {
 	c.Check(ok, Equals, true)
 	c.Check(v.Equals(v136), Equals, true)
 
+	v137 := semver.MustParse("1.137.0")
+	v, ok = ChainActivationVersion(DCRChain)
+	c.Check(ok, Equals, true)
+	c.Check(v.Equals(v137), Equals, true)
+	v, ok = ChainActivationVersion(Chain("dcr"))
+	c.Check(ok, Equals, true)
+	c.Check(v.Equals(v137), Equals, true)
+
 	// Chains already live, and unknown chains, are not subject to activation.
 	for _, chain := range append(Chains{EmptyChain, Chain("ZZZ")}, AllChains...) {
-		if chain.Equals(BSCChain) || chain.Equals(BCHChain) || chain.Equals(TRONChain) || chain.Equals(SOLChain) {
-			continue // in AllChains since the V136 chain releases, activated at 1.136.0
+		if chain.Equals(BSCChain) || chain.Equals(BCHChain) || chain.Equals(TRONChain) || chain.Equals(SOLChain) || chain.Equals(DCRChain) {
+			continue // gated by chainActivationVersions
 		}
 		_, ok = ChainActivationVersion(chain)
 		c.Check(ok, Equals, false, Commentf("%s", chain))

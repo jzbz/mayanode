@@ -142,6 +142,8 @@ func (smgr *StoreMgr) migrate(ctx cosmos.Context, i uint64) error {
 			ctx.Logger().Error("v136 migration failed — store version NOT advanced; os.Exit(10) will follow on every validator", "error", err)
 			return err
 		}
+	case 137:
+		migrateStoreV137(ctx, smgr.mgr)
 	}
 
 	if i == 135 {

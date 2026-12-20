@@ -52,6 +52,8 @@ var addressRegexV111 = regexp.MustCompile("^[:_A-Za-z0-9]*$")
 
 func NewAddress(address string, version semver.Version) (Address, error) {
 	switch {
+	case version.GTE(semver.MustParse("1.137.0")): // V137 chains: DCR
+		return NewAddressV137(address, version)
 	case version.GTE(semver.MustParse("1.136.0")): // V136 chains: BSC, BCH, TRON, SOL
 		return NewAddressV136(address, version)
 	case version.GTE(semver.MustParse("1.135.0")):
@@ -73,6 +75,23 @@ func NewAddress(address string, version semver.Version) (Address, error) {
 	default:
 		return NewAddressV1(address)
 	}
+}
+
+// NewAddressV137 parses an address from network version 1.137.0.
+//
+// Decred canonical version-0 P2PKH ECDSA secp256k1 (Ds/Ts/Rs) and P2SH
+// (Dc/Tc/Rc) Base58Check addresses are checked once DCRChain is activated; all
+// other inputs take the 1.136 rules verbatim.
+func NewAddressV137(address string, version semver.Version) (Address, error) {
+	if len(address) > MaxAddressLength {
+		return NoAddress, fmt.Errorf("address exceeds maximum length of %d bytes", MaxAddressLength)
+	}
+	if DCRChain.IsActivated() {
+		if _, _, ok := decodeDCRAddressV137(address); ok {
+			return Address(address), nil
+		}
+	}
+	return NewAddressV136(address, version)
 }
 
 // NewAddressV136 parses an address from network version 1.136.0.
@@ -124,6 +143,8 @@ func NewAddressV135(address string, version semver.Version) (Address, error) {
 
 func (addr Address) IsChain(chain Chain, version semver.Version) bool {
 	switch {
+	case version.GTE(semver.MustParse("1.137.0")): // V137 chains: DCR
+		return addr.IsChainV137(chain, version)
 	case version.GTE(semver.MustParse("1.136.0")): // V136 chains: BSC, BCH, TRON, SOL
 		return addr.IsChainV136(chain, version)
 	case version.GTE(semver.MustParse("1.135.0")): // BTC segwit HRP allow-list
@@ -149,6 +170,18 @@ func (addr Address) IsChain(chain Chain, version semver.Version) bool {
 	default:
 		return addr.IsChainV107(chain)
 	}
+}
+
+// IsChainV137 reports whether addr belongs to chain from network version 1.137.0.
+// Once DCRChain is activated, only canonical version-0 P2PKH ECDSA secp256k1
+// and P2SH addresses for the current Decred network (dcrNetworkParamsV137) are
+// accepted; before activation DCR takes the 1.136 default branch.
+func (addr Address) IsChainV137(chain Chain, version semver.Version) bool {
+	if chain.Equals(DCRChain) && chain.IsActivated() {
+		_, params, ok := decodeDCRAddressV137(addr.String())
+		return ok && params.Net == dcrNetworkParamsV137().Net
+	}
+	return addr.IsChainV136(chain, version)
 }
 
 // IsChainV136 reports whether addr belongs to chain from network version 1.136.0.
@@ -284,6 +317,8 @@ func (addr Address) IsChainV135(chain Chain, version semver.Version) bool {
 
 func (addr Address) GetChain(version semver.Version) Chain {
 	switch {
+	case version.GTE(semver.MustParse("1.137.0")): // V137 chains: DCR
+		return addr.getChainV137(version)
 	case version.GTE(semver.MustParse("1.136.0")): // V136 chains: BSC, BCH, TRON, SOL
 		return addr.getChainV136(version)
 	case version.GTE(semver.MustParse("1.129.0")): // add cardano
@@ -299,6 +334,17 @@ func (addr Address) GetChain(version semver.Version) Chain {
 	default:
 		return addr.getChainV105(version)
 	}
+}
+
+// getChainV137 extends getChainV136 with DCRChain once activated.
+func (addr Address) getChainV137(version semver.Version) Chain {
+	if chain := addr.getChainV136(version); !chain.IsEmpty() {
+		return chain
+	}
+	if DCRChain.IsActivated() && addr.IsChain(DCRChain, version) {
+		return DCRChain
+	}
+	return EmptyChain
 }
 
 // getChainV136 adds each V136 chain to the candidate chains once it is activated.
@@ -323,6 +369,8 @@ func (addr Address) getChainV136(version semver.Version) Chain {
 
 func (addr Address) GetNetwork(version semver.Version, chain Chain) ChainNetwork {
 	switch {
+	case version.GTE(semver.MustParse("1.137.0")): // V137 chains: DCR
+		return addr.getNetworkV137(chain)
 	case version.GTE(semver.MustParse("1.136.0")): // V136 chains: BSC, BCH, TRON, SOL; ZEC: classify ZIP 316 Rev 2 UAs
 		return addr.getNetworkV136(chain)
 	case version.GTE(semver.MustParse("1.135.0")): // BTC segwit HRP allow-list
@@ -340,6 +388,26 @@ func (addr Address) GetNetwork(version semver.Version, chain Chain) ChainNetwork
 	default:
 		return addr.getNetworkV1(version, chain)
 	}
+}
+
+// getNetworkV137 returns the network of addr from network version 1.137.0.
+func (addr Address) getNetworkV137(chain Chain) ChainNetwork {
+	if chain.Equals(DCRChain) && chain.IsActivated() {
+		if _, params, ok := decodeDCRAddressV137(addr.String()); ok {
+			switch params.Net {
+			case dcrMainNetParams.Net:
+				if CurrentChainNetwork == StageNet {
+					return StageNet
+				}
+				return MainNet
+			case dcrTestNet3Params.Net:
+				return TestNet
+			case dcrRegNetParams.Net:
+				return MockNet
+			}
+		}
+	}
+	return addr.getNetworkV136(chain)
 }
 
 // getNetworkV136 returns the network of addr from network version 1.136.0. BSC

@@ -327,6 +327,20 @@ func Init() {
 	))
 	assert(viper.BindEnv("bifrost.chains.BCH.disabled", "BCH_DISABLED"))
 	assert(viper.BindEnv(
+		"bifrost.chains.DCR.rpc_host",
+		"DCR_HOST",
+	))
+	assert(viper.BindEnv(
+		"bifrost.chains.DCR.block_scanner.rpc_host",
+		"DCR_HOST",
+	))
+	assert(viper.BindEnv(
+		"bifrost.chains.DCR.block_scanner.start_block_height",
+		"DCR_START_BLOCK_HEIGHT",
+	))
+	assert(viper.BindEnv("bifrost.chains.DCR.tls_cert_path", "DCR_TLS_CERT_PATH"))
+	assert(viper.BindEnv("bifrost.chains.DCR.disabled", "DCR_DISABLED"))
+	assert(viper.BindEnv(
 		"bifrost.chains.TRON.rpc_host",
 		"TRON_HOST",
 	))
@@ -779,6 +793,7 @@ type BifrostChainConfiguration struct {
 	CosmosGRPCTLS       bool                             `mapstructure:"cosmos_grpc_tls"`
 	HTTPostMode         bool                             `mapstructure:"http_post_mode"` // Bitcoin core only supports HTTP POST mode
 	DisableTLS          bool                             `mapstructure:"disable_tls"`    // Bitcoin core does not provide TLS by default
+	TLSCertPath         string                           `mapstructure:"tls_cert_path"`  // PEM CA/certificate file for TLS-verified RPC (e.g. dcrd rpc.cert)
 	BlockScanner        BifrostBlockScannerConfiguration `mapstructure:"block_scanner"`
 	OptToRetire         bool                             `mapstructure:"opt_to_retire"` // don't emit support for this chain during keygen process
 	ParallelMempoolScan int                              `mapstructure:"parallel_mempool_scan"`

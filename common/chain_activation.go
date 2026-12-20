@@ -37,6 +37,7 @@ var chainActivationVersions = map[Chain]semver.Version{
 	Chain("BCH"):  semver.MustParse("1.136.0"),
 	Chain("SOL"):  semver.MustParse("1.136.0"),
 	Chain("TRON"): semver.MustParse("1.136.0"),
+	Chain("DCR"):  semver.MustParse("1.137.0"),
 }
 
 var (
