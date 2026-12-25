@@ -9,14 +9,6 @@ var (
 	dcrMainNetParams  = dcrchaincfg.MainNetParams()
 	dcrTestNet3Params = dcrchaincfg.TestNet3Params()
 	dcrRegNetParams   = dcrchaincfg.RegNetParams()
-
-	// dcrAddrParamsV137 are the Decred networks whose canonical version-0 P2PKH
-	// and P2SH addresses are recognized by MAYAChain from version 1.137.0.
-	dcrAddrParamsV137 = []*dcrchaincfg.Params{
-		dcrMainNetParams,
-		dcrTestNet3Params,
-		dcrRegNetParams,
-	}
 )
 
 // dcrChainParamsForNetwork maps a MAYAChain ChainNetwork to the Decred network
@@ -45,28 +37,37 @@ func dcrNetworkParamsV137() *dcrchaincfg.Params {
 
 // decodeDCRAddressV137 decodes a canonical version-0 Decred P2PKH ECDSA
 // secp256k1 (Ds/Ts/Rs) or P2SH (Dc/Tc/Rc) Base58Check address across supported
-// networks. Ed25519 (De), Schnorr (DS), bare P2PK (Dk), and non-canonical
-// encodings are rejected.
+// networks. A 2-byte prefix dispatch avoids running Base58/BLAKE-256 decoding
+// on non-DCR addresses during NewAddressV137. Ed25519 (De), Schnorr (DS),
+// bare P2PK (Dk), and non-canonical encodings are rejected.
 func decodeDCRAddressV137(address string) (stdaddr.Address, *dcrchaincfg.Params, bool) {
-	if address == "" || len(address) > MaxAddressLength {
+	if len(address) < 2 || len(address) > MaxAddressLength {
 		return nil, nil, false
 	}
-	for _, params := range dcrAddrParamsV137 {
-		decoded, err := stdaddr.DecodeAddress(address, params)
-		if err != nil {
-			continue
-		}
-		switch decoded.(type) {
-		case *stdaddr.AddressPubKeyHashEcdsaSecp256k1V0, *stdaddr.AddressScriptHashV0:
-		default:
-			continue
-		}
-		if decoded.String() != address {
-			continue
-		}
-		return decoded, params, true
+	var params *dcrchaincfg.Params
+	switch address[:2] {
+	case "Ds", "Dc":
+		params = dcrMainNetParams
+	case "Ts", "Tc":
+		params = dcrTestNet3Params
+	case "Rs", "Rc":
+		params = dcrRegNetParams
+	default:
+		return nil, nil, false
 	}
-	return nil, nil, false
+	decoded, err := stdaddr.DecodeAddress(address, params)
+	if err != nil {
+		return nil, nil, false
+	}
+	switch decoded.(type) {
+	case *stdaddr.AddressPubKeyHashEcdsaSecp256k1V0, *stdaddr.AddressScriptHashV0:
+	default:
+		return nil, nil, false
+	}
+	if decoded.String() != address {
+		return nil, nil, false
+	}
+	return decoded, params, true
 }
 
 // IsValidDCRAddress reports whether address is a canonical version-0 Decred

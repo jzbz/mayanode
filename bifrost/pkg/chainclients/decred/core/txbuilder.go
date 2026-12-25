@@ -29,6 +29,8 @@ const (
 	TxModeMigrate
 	// TxModeConsolidate deducts gas directly from the self-payment amount.
 	TxModeConsolidate
+	// TxModeYggdrasilReturn sweeps funds to req.ToAddress (Asgard) and deducts gas directly.
+	TxModeYggdrasilReturn
 )
 
 func varIntSerializeSize(val uint64) int64 {
@@ -263,6 +265,7 @@ func BuildUnsignedTx(req TxBuildRequest, mode TxBuildMode) (*UnsignedTx, error) 
 		mode = TxModeConsolidate
 		toAddr = req.FromVaultAddress
 	}
+	isSweep := mode == TxModeConsolidate || mode == TxModeYggdrasilReturn
 	destScript, err := DecodePayScriptV0(toAddr, req.Params, false)
 	if err != nil {
 		return nil, fmt.Errorf("invalid destination address: %w", err)
@@ -276,19 +279,31 @@ func BuildUnsignedTx(req TxBuildRequest, mode TxBuildMode) (*UnsignedTx, error) 
 		}
 	}
 
-	gasRate := req.GasRateAtomsPerB
-	if gasRate < DefaultMinSatsPerByte {
-		gasRate = DefaultMinSatsPerByte
+	minRate := req.MinSatsPerByte
+	if minRate == 0 {
+		minRate = DefaultMinSatsPerByte
 	}
-	if gasRate > DefaultMaxSatsPerByte {
-		gasRate = DefaultMaxSatsPerByte
+	maxRate := req.MaxSatsPerByte
+	if maxRate == 0 {
+		maxRate = DefaultMaxSatsPerByte
+	}
+	if maxRate < minRate {
+		maxRate = minRate
+	}
+
+	gasRate := req.GasRateAtomsPerB
+	if gasRate < minRate {
+		gasRate = minRate
+	}
+	if gasRate > maxRate {
+		gasRate = maxRate
 	}
 
 	maxInputs, capped := MaxInputsForGas(req.MaxGasAtoms, len(destScript), req.Memo)
 	if capped && maxInputs == 0 {
 		return nil, fmt.Errorf("max gas %d atoms is below minimum relay fee for even 1 input", req.MaxGasAtoms)
 	}
-	if mode == TxModeConsolidate && maxInputs == 0 {
+	if isSweep && maxInputs == 0 {
 		limit := req.MaxUTXOsToSpend
 		if limit <= 0 {
 			limit = MaxUTXOsToSpend
@@ -297,7 +312,7 @@ func BuildUnsignedTx(req TxBuildRequest, mode TxBuildMode) (*UnsignedTx, error) 
 	}
 
 	targetAmt := req.AmountAtoms
-	if mode != TxModeConsolidate {
+	if !isSweep {
 		if req.MaxGasAtoms > 0 {
 			targetAmt += req.MaxGasAtoms
 		} else {
@@ -316,7 +331,7 @@ func BuildUnsignedTx(req TxBuildRequest, mode TxBuildMode) (*UnsignedTx, error) 
 		totalIn += uint64(u.Value)
 	}
 
-	includeChange := mode != TxModeConsolidate
+	includeChange := !isSweep
 	estSize := EstimateTxSize(len(selected), len(destScript), req.Memo, includeChange)
 	feeAtoms := uint64(estSize) * gasRate
 
@@ -324,7 +339,7 @@ func BuildUnsignedTx(req TxBuildRequest, mode TxBuildMode) (*UnsignedTx, error) 
 	if feeAtoms < minRelayFee {
 		feeAtoms = minRelayFee
 	}
-	maxSafetyFee := uint64(estSize) * DefaultMaxSatsPerByte
+	maxSafetyFee := uint64(estSize) * maxRate
 	if feeAtoms > maxSafetyFee {
 		feeAtoms = maxSafetyFee
 	}
@@ -340,12 +355,12 @@ func BuildUnsignedTx(req TxBuildRequest, mode TxBuildMode) (*UnsignedTx, error) 
 			// Sweep unused MaxGas gap into destination vault (mirrors Maya BCH signer).
 			paymentAtoms += req.MaxGasAtoms - feeAtoms
 		}
-	} else if mode == TxModeConsolidate {
+	} else if isSweep {
 		if paymentAtoms == 0 || paymentAtoms > totalIn {
 			paymentAtoms = totalIn
 		}
 		if paymentAtoms <= feeAtoms {
-			return nil, fmt.Errorf("consolidation amount %d does not cover fee %d", paymentAtoms, feeAtoms)
+			return nil, fmt.Errorf("sweep amount %d does not cover fee %d", paymentAtoms, feeAtoms)
 		}
 		paymentAtoms -= feeAtoms
 	}
@@ -361,8 +376,8 @@ func BuildUnsignedTx(req TxBuildRequest, mode TxBuildMode) (*UnsignedTx, error) 
 	}
 
 	changeAtoms := totalIn - paymentAtoms - feeAtoms
-	if mode == TxModeConsolidate {
-		// All remaining funds stay in the single self-output.
+	if isSweep {
+		// All remaining funds stay in the single sweep output.
 		paymentAtoms = totalIn - feeAtoms
 		changeAtoms = 0
 	} else if changeAtoms > 0 && changeAtoms < DustThresholdAtoms {

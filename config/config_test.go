@@ -294,3 +294,38 @@ func (Test) TestBCHDefaults(c *C) {
 		c.Check(chain, Not(Equals), "BCH")
 	}
 }
+
+// DCR ships disabled, with confirmation/fee defaults, registered metrics, and
+// excluded from THORChain halt reporting.
+func (Test) TestDCRDefaults(c *C) {
+	v := viper.New()
+	v.SetConfigType("yaml")
+	c.Assert(v.ReadConfig(bytes.NewReader(defaultConfig)), IsNil)
+	var cfg Config
+	c.Assert(v.Unmarshal(&cfg), IsNil)
+
+	var dcr *BifrostChainConfiguration
+	for _, chain := range cfg.Bifrost.Chains {
+		chain := chain
+		if chain.ChainID == common.DCRChain {
+			dcr = &chain
+		}
+	}
+	c.Assert(dcr, NotNil)
+	c.Check(dcr.ChainID, Equals, common.DCRChain)
+	c.Check(dcr.Disabled, Equals, true)
+	c.Check(dcr.MinConfirmations, Equals, int64(1))
+	c.Check(dcr.MinSatsPerByte, Equals, uint64(10))
+	c.Check(dcr.MaxSatsPerByte, Equals, uint64(500))
+
+	enabled := *dcr
+	enabled.Disabled = false
+	c.Check(validateObservationFlexibility(enabled), IsNil)
+
+	// DCR must be registered in bifrost.metrics.chains so Signer.signAndBroadcast
+	// never dereferences a nil histogram on the first scheduled DCR outbound.
+	c.Check(common.Chains(cfg.Bifrost.Metrics.Chains).Has(common.DCRChain), Equals, true)
+	for _, chain := range cfg.Bifrost.ExInfo.HaltChainKnownThorchainChains {
+		c.Check(common.Chain(chain).Equals(common.DCRChain), Equals, false)
+	}
+}

@@ -37,6 +37,7 @@ func migrateStoreV137DCRAliases(ctx cosmos.Context, mgr *Mgrs) {
 
 	var changed []MAYAName
 	iter := k.GetMAYANameIterator(ctx)
+	defer iter.Close()
 	for ; iter.Valid(); iter.Next() {
 		var mn MAYAName
 		if err := k.Cdc().Unmarshal(iter.Value(), &mn); err != nil {
@@ -62,7 +63,6 @@ func migrateStoreV137DCRAliases(ctx cosmos.Context, mgr *Mgrs) {
 		}
 		changed = append(changed, mn)
 	}
-	iter.Close()
 
 	for _, mn := range changed {
 		k.SetMAYAName(ctx, mn)

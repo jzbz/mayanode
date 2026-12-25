@@ -751,7 +751,7 @@ func (c Chain) InboundNotes() string {
 		return ""
 	case DCRChain:
 		if c.IsActivated() {
-			return "Send DCR to the inbound_address (Ds...) with the memo in a version-0 0-atom OP_RETURN output, limited to 255 bytes. Only canonical P2PKH (Ds...) and P2SH (Dc...) addresses are accepted as destinations or refund addresses; bare P2PK (Dk...), Ed25519 (De...), and Schnorr (DS...) addresses are rejected. The first input must spend a single-key version-0 P2PKH or P2SH output. Do not use stake, treasury, or non-zero script-version outputs. Do not send below the dust threshold (0.0001 DCR). Deposits require PoS stakeholder vote approval."
+			return "Send DCR to the inbound_address (Ds...) with the ASCII memo in one or more version-0 0-atom OP_RETURN outputs (up to 255 bytes per output; multiple outputs are concatenated up to 512 bytes for inbounds, while outbounds are capped at 255 bytes). Only canonical P2PKH (Ds...) and P2SH (Dc...) addresses are accepted as destinations or refund addresses; bare P2PK (Dk...), Ed25519 (De...), and Schnorr (DS...) addresses are rejected. The first input must spend a single-key version-0 P2PKH or P2SH output. Do not use stake, treasury, or non-zero script-version outputs. Do not send below the dust threshold (0.0001 DCR). Deposits require PoS stakeholder vote approval."
 		}
 		return ""
 	case XRDChain:

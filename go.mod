@@ -365,6 +365,8 @@ replace (
 	// return signature, breaking cometbft v0.38.6. gouroboros doesn't use btcec directly.
 	github.com/btcsuite/btcd/btcec/v2 => github.com/btcsuite/btcd/btcec/v2 v2.3.2
 	github.com/cosmos/ledger-cosmos-go => github.com/thorchain/ledger-thorchain-go v0.12.1
+	// Pin secp256k1/v4 to v4.2.0: upstream decred modules raise require to v4.4.0,
+	// while the existing pin keeps secp256k1/v4 ABI aligned with the rest of the repo.
 	github.com/decred/dcrd/dcrec/secp256k1/v4 => github.com/decred/dcrd/dcrec/secp256k1/v4 v4.2.0
 	github.com/gogo/protobuf => github.com/regen-network/protobuf v1.3.2-alpha.regen.4
 	github.com/radixdlt/radix-engine-toolkit-go/v2 => ./chain/xrd/radix-engine-toolkit-go

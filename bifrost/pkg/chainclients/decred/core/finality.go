@@ -41,7 +41,6 @@ type txDepthResult struct {
 	approvedExtraConfs int64 // hdrC.Confirmations - 2 when C is on-chain & VoteBits-approved
 	approved           bool
 	disapproved        bool
-	reminedNewHeight   bool
 	inMempool          bool
 	unvotedTip         bool
 	known              *TxBlock
@@ -49,6 +48,11 @@ type txDepthResult struct {
 	scanBehind         bool
 	scannerHeight      int64
 	err                error
+}
+
+type depthLookupKey struct {
+	txid           string
+	observedHeight int64
 }
 
 type depthLookup struct {
@@ -81,7 +85,7 @@ type FinalityChecker struct {
 	maxResultAge  time.Duration
 
 	reorgs       atomic.Uint64
-	depthLookups sync.Map // txid -> *depthLookup
+	depthLookups sync.Map // depthLookupKey -> *depthLookup
 	unprovenTxs  sync.Map // txid -> int64 (first scanner height)
 	stopchan     chan struct{}
 	stopOnce     sync.Once
@@ -137,19 +141,20 @@ func (f *FinalityChecker) Stop() {
 // (txid, observedHeight). Call from ConfirmationCountReady so all lookups for a
 // ready deck execute concurrently before CheckObservationFinality runs.
 func (f *FinalityChecker) StartTxDepth(txid string, observedHeight int64) *depthLookup {
+	key := depthLookupKey{txid: strings.ToLower(txid), observedHeight: observedHeight}
 	lookup := &depthLookup{
 		done:   make(chan struct{}),
 		reorgs: f.reorgs.Load(),
 	}
 	for {
-		existing, loaded := f.depthLookups.LoadOrStore(txid, lookup)
+		existing, loaded := f.depthLookups.LoadOrStore(key, lookup)
 		if !loaded {
 			break
 		}
 		if prev, ok := existing.(*depthLookup); ok && (!prev.isDone() || f.isFresh(prev)) {
 			return prev
 		}
-		if f.depthLookups.CompareAndSwap(txid, existing, lookup) {
+		if f.depthLookups.CompareAndSwap(key, existing, lookup) {
 			break
 		}
 	}
@@ -165,7 +170,7 @@ func (f *FinalityChecker) isFresh(l *depthLookup) bool {
 	return l.reorgs == f.reorgs.Load() && time.Since(l.finished) <= f.maxResultAge
 }
 
-func (f *FinalityChecker) claimTxDepth(txid string, lookup *depthLookup, expired <-chan struct{}) (txDepthResult, bool) {
+func (f *FinalityChecker) claimTxDepth(key depthLookupKey, lookup *depthLookup, expired <-chan struct{}) (txDepthResult, bool) {
 	select {
 	case <-lookup.done:
 	default:
@@ -177,28 +182,30 @@ func (f *FinalityChecker) claimTxDepth(txid string, lookup *depthLookup, expired
 			return txDepthResult{}, false
 		}
 	}
-	f.depthLookups.CompareAndDelete(txid, lookup)
+	f.depthLookups.CompareAndDelete(key, lookup)
 	if !f.isFresh(lookup) {
 		return txDepthResult{err: errStaleDepthLookup}, true
 	}
 	return lookup.result, true
 }
 
-// CheckObservationFinality verifies live against dcrd that (txid, observedHeight):
-//  1. Still lives on the active chain at observedHeight,
+// CheckObservationFinality verifies live against dcrd that txid:
+//  1. Lives in an active-chain block (if re-mined at a new height after a reorg,
+//     it waits for its own confirmations and finalizes cleanly, matching BCH),
 //  2. Has a successor voting block hdrNext on the active chain with VoteBits & 0x0001 == 1,
 //  3. Satisfies approvedExtraConfs (hdrC.Confirmations - 2) >= confirmationRequired.
 //
 // Returns reorg.TxStatusErrata (and untracks txid via dropGoneTx) immediately if
-// the block was disapproved by stakeholders, orphaned, or re-mined at a new height,
-// even when dcrd --txindex still reports positive Confirmations!
+// the block was disapproved by stakeholders or orphaned, even when dcrd --txindex
+// still reports positive Confirmations!
 func (f *FinalityChecker) CheckObservationFinality(txid string, observedHeight int64, confirmationRequired int64) reorg.TxCheckStatus {
+	key := depthLookupKey{txid: strings.ToLower(txid), observedHeight: observedHeight}
 	lookup := f.StartTxDepth(txid, observedHeight)
 	expired := make(chan struct{})
 	timer := time.AfterFunc(f.lookupTimeout, func() { close(expired) })
 	defer timer.Stop()
 
-	depth, answered := f.claimTxDepth(txid, lookup, expired)
+	depth, answered := f.claimTxDepth(key, lookup, expired)
 	return f.decide(txid, observedHeight, depth, answered, confirmationRequired)
 }
 
@@ -218,9 +225,6 @@ func (f *FinalityChecker) decide(
 		return reorg.TxStatusUnknown
 	case depth.disapproved:
 		f.logger.Warn().Str("txid", txid).Int64("height", observedHeight).Msg("observed tx block disapproved by PoS VoteBits; dropping observation")
-		return f.dropGoneTx(txid, depth.known)
-	case depth.reminedNewHeight:
-		f.logger.Warn().Str("txid", txid).Int64("observed_height", observedHeight).Msg("observed tx re-mined at a different height; dropping stale observation")
 		return f.dropGoneTx(txid, depth.known)
 	case depth.approved:
 		f.unprovenTxs.Delete(txid)
@@ -328,13 +332,10 @@ func (f *FinalityChecker) lookupTxDepth(txid string, observedHeight int64) txDep
 		return res
 	}
 
-	// If the tx was re-mined into a different approved block height than observed,
-	// drop the stale observation so the scanner observes it cleanly at its true height.
-	if observedHeight > 0 && int64(hdrC.Height) != observedHeight {
-		res.reminedNewHeight = true
-		return res
-	}
-
+	// If a re-orged tx was re-mined into another PoS-approved block, let it wait
+	// for its own confirmation depth from that block and finalize cleanly without
+	// dropping (matching Maya's BCH finality contract, since TrackObservedTx does
+	// not emit a tracked tx twice).
 	res.approved = true
 	// hdrC.Confirmations == 2 => 1 PoS vote approval => 0 extra confirmations
 	// (matches ConfirmationCountReady: currentBlockHeight - blockHeight == (tip-1) - h == hdrC.Confirmations - 2).

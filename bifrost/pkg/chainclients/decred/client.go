@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"sort"
 	"strconv"
 	"sync"
 	stdsync "sync/atomic"
@@ -42,10 +43,13 @@ import (
 const (
 	rpcMaxRetries = 10
 
-	// defaultVaultBackfillLookback bounds initial VaultUTXOStore backfill when a
-	// validator joins mid-churn with StartBlockHeight == 0 (~15 days of 5-minute
-	// Decred blocks, spanning multiple vault churns without scanning from genesis).
+	// defaultVaultBackfillLookback is the fallback lookback when vault creation
+	// height cannot be resolved from MAYAChain (~15 days of 5-minute Decred blocks).
 	defaultVaultBackfillLookback int64 = 4320
+
+	// minVaultBackfillLookback ensures even a newly-created vault scans at least
+	// ~1 day of recent approved blocks (288 * 5m = 24h) to absorb clock/cadence skew.
+	minVaultBackfillLookback int64 = 288
 )
 
 // Client is Maya Protocol's Bifrost ChainClient for Decred (DCR).
@@ -63,7 +67,7 @@ type Client struct {
 	m                     *metrics.Metrics
 	chain                 common.Chain
 	params                *chaincfg.Params
-	rpc                   *rpc.Client
+	rpc                   rpc.DCRRPC
 	store                 *core.Store
 	scanner               *core.Scanner
 	finality              *core.FinalityChecker
@@ -333,8 +337,27 @@ func (c *Client) GetVaultAccount(vault mtypes.Vault, height *big.Int) (common.Ac
 }
 
 // GetAccountByAddress returns the live consensus-verified, PoS-approved
-// (confirmations >= 2) version-0 DCR balance for address.
+// (confirmations >= 2) version-0 DCR balance for address. If address has not yet
+// completed VaultUTXOStore backfill (e.g., runner-triggered solvency during a
+// chain/solvency halt on a fresh validator DB), it attempts backfill first and
+// fails closed on error rather than reporting a false 0 DCR balance.
 func (c *Client) GetAccountByAddress(address string, _ *big.Int) (common.Account, error) {
+	bh, err := c.store.GetVaultBackfillHeight(address)
+	if err != nil {
+		return common.Account{}, fmt.Errorf("fail to check DCR backfill status for %s: %w", address, err)
+	}
+	if bh == 0 {
+		approvedHeight, hErr := c.GetHeight()
+		if hErr != nil {
+			return common.Account{}, fmt.Errorf("fail to get DCR approved height for backfill of %s: %w", address, hErr)
+		}
+		if approvedHeight >= 1 {
+			if bfErr := c.ensureAddressesBackfilled([]string{address}, approvedHeight); bfErr != nil {
+				return common.Account{}, fmt.Errorf("DCR vault %s backfill incomplete: %w", address, bfErr)
+			}
+		}
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), c.rpcTimeout())
 	defer cancel()
 
@@ -431,7 +454,14 @@ func (c *Client) FetchTxs(fetchHeight, chainHeight int64) (types.TxIn, error) {
 		return txIn, fmt.Errorf("%w: fail to backfill DCR vault UTXOs: %w", btypes.ErrRetryableBlockScan, err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), c.rpcTimeout())
+	// Individual RPC calls remain bounded by c.rpcTimeout(); give FetchApprovedBlock
+	// a larger aggregate budget so multi-block reorg rescans (up to MaxReorgRescanBlocks)
+	// do not time out mid-walk.
+	scanTimeout := c.rpcTimeout() * 4
+	if scanTimeout < 5*time.Minute {
+		scanTimeout = 5 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
 	defer cancel()
 
 	res, err := c.scanner.FetchApprovedBlock(ctx, fetchHeight, vaults)
@@ -454,13 +484,12 @@ func (c *Client) FetchTxs(fetchHeight, chainHeight int64) (types.TxIn, error) {
 		c.globalErrataQueue <- errataBlock
 	}
 
-	// Re-submit any newly discovered transactions from replacement blocks.
+	// Re-submit any newly discovered transactions from replacement blocks as one
+	// types.TxIn deck per block height (lowest first), matching BCH sendRescanned
+	// so GetConfirmationCount and ConfirmationCountReady evaluate each height cleanly.
 	if len(res.RescannedTxs) > 0 && c.globalTxsQueue != nil {
-		rescannedItems := toTxInItems(res.RescannedTxs)
-		c.globalTxsQueue <- types.TxIn{
-			Chain:   common.DCRChain,
-			TxArray: rescannedItems,
-			Count:   strconv.Itoa(len(rescannedItems)),
+		for _, deck := range groupRescannedByHeight(res.RescannedTxs) {
+			c.globalTxsQueue <- deck
 		}
 	}
 
@@ -604,12 +633,18 @@ func (c *Client) ensureVaultsBackfilled(vaults core.VaultResolver, toApprovedHei
 	if vaults == nil || toApprovedHeight < 1 {
 		return nil
 	}
-	addrs := vaults.VaultAddresses()
-	if len(addrs) == 0 {
+	return c.ensureAddressesBackfilled(vaults.VaultAddresses(), toApprovedHeight)
+}
+
+func (c *Client) ensureAddressesBackfilled(addrs []string, toApprovedHeight int64) error {
+	if len(addrs) == 0 || toApprovedHeight < 1 {
 		return nil
 	}
 	missing := make(map[string]struct{})
 	for _, addr := range addrs {
+		if addr == "" {
+			continue
+		}
 		h, err := c.store.GetVaultBackfillHeight(addr)
 		if err != nil {
 			return fmt.Errorf("check vault backfill height for %s: %w", addr, err)
@@ -638,15 +673,45 @@ func (c *Client) ensureVaultsBackfilled(vaults core.VaultResolver, toApprovedHei
 		return nil
 	}
 
-	fromHeight := toApprovedHeight - defaultVaultBackfillLookback + 1
-	if c.cfg.BlockScanner.StartBlockHeight > 0 {
-		fromHeight = c.cfg.BlockScanner.StartBlockHeight
+	// Resolve per-vault creation height from MAYAChain so brand-new vaults avoid
+	// unnecessary 15-day scans while vaults surviving long halts/churn pauses
+	// backfill past 4,320 blocks automatically.
+	var mayaHeight int64
+	vaultCreatedAt := make(map[string]int64)
+	if c.bridge != nil && c.cfg.BlockScanner.StartBlockHeight <= 0 {
+		if mh, err := c.bridge.GetBlockHeight(); err == nil && mh > 0 {
+			mayaHeight = mh
+			if asgards, aErr := c.bridge.GetAsgards(); aErr == nil {
+				for _, v := range asgards {
+					if v.BlockHeight <= 0 {
+						continue
+					}
+					dcrAddr, addrErr := v.PubKey.GetAddress(common.DCRChain)
+					if addrErr != nil || dcrAddr.IsEmpty() {
+						continue
+					}
+					key := dcrAddr.String()
+					if prev, ok := vaultCreatedAt[key]; !ok || v.BlockHeight < prev {
+						vaultCreatedAt[key] = v.BlockHeight
+					}
+				}
+			}
+		}
 	}
-	if fromHeight < 1 {
-		fromHeight = 1
-	}
-	if fromHeight > toApprovedHeight {
-		fromHeight = toApprovedHeight
+
+	perVaultFrom := make(map[string]int64, len(missing))
+	minFrom := toApprovedHeight
+	for addr := range missing {
+		fromH := computeVaultBackfillFrom(
+			vaultCreatedAt[addr],
+			mayaHeight,
+			toApprovedHeight,
+			c.cfg.BlockScanner.StartBlockHeight,
+		)
+		perVaultFrom[addr] = fromH
+		if fromH < minFrom {
+			minFrom = fromH
+		}
 	}
 
 	timeout := c.rpcTimeout()
@@ -661,12 +726,68 @@ func (c *Client) ensureVaultsBackfilled(vaults core.VaultResolver, toApprovedHei
 	defer cancel()
 
 	c.logger.Info().
-		Int("vaults", len(missing)).
-		Int64("from_height", fromHeight).
+		Int("vaults", len(perVaultFrom)).
+		Int64("min_from_height", minFrom).
 		Int64("to_height", toApprovedHeight).
 		Msg("backfilling DCR VaultUTXOStore for newly seen vault(s)")
 
-	return c.store.BackfillVaults(ctx, c.rpc, c.params, missing, fromHeight, toApprovedHeight)
+	return c.store.BackfillVaultsFrom(ctx, c.rpc, c.params, perVaultFrom, toApprovedHeight)
+}
+
+// computeVaultBackfillFrom derives the starting Decred block height for a vault's
+// backfill from its MAYAChain creation height (converting 6s MAYA blocks to 5m
+// Decred blocks with a 2x safety margin and a 1-day minimum floor). Falls back
+// to defaultVaultBackfillLookback when vault creation height is unavailable.
+func computeVaultBackfillFrom(vaultBlockHeight, mayaHeight, toApprovedHeight, startBlockHeight int64) int64 {
+	var fromHeight int64
+	switch {
+	case startBlockHeight > 0:
+		fromHeight = startBlockHeight
+	case vaultBlockHeight > 0 && mayaHeight >= vaultBlockHeight:
+		mayaAge := mayaHeight - vaultBlockHeight
+		mayaSec := int64(constants.MayachainBlockTime / time.Second)
+		if mayaSec <= 0 {
+			mayaSec = 6
+		}
+		dcrSec := int64(300)
+		estDCRBlocks := (mayaAge*mayaSec + dcrSec - 1) / dcrSec
+		lookback := estDCRBlocks*2 + minVaultBackfillLookback
+		fromHeight = toApprovedHeight - lookback + 1
+	default:
+		fromHeight = toApprovedHeight - defaultVaultBackfillLookback + 1
+	}
+	if fromHeight < 1 {
+		fromHeight = 1
+	}
+	if fromHeight > toApprovedHeight {
+		fromHeight = toApprovedHeight
+	}
+	return fromHeight
+}
+
+func groupRescannedByHeight(obs []core.ObservedTx) []types.TxIn {
+	if len(obs) == 0 {
+		return nil
+	}
+	byHeight := make(map[int64][]core.ObservedTx)
+	var heights []int64
+	for _, o := range obs {
+		if _, seen := byHeight[o.BlockHeight]; !seen {
+			heights = append(heights, o.BlockHeight)
+		}
+		byHeight[o.BlockHeight] = append(byHeight[o.BlockHeight], o)
+	}
+	sort.Slice(heights, func(i, j int) bool { return heights[i] < heights[j] })
+	decks := make([]types.TxIn, 0, len(heights))
+	for _, h := range heights {
+		items := toTxInItems(byHeight[h])
+		decks = append(decks, types.TxIn{
+			Chain:   common.DCRChain,
+			TxArray: items,
+			Count:   strconv.Itoa(len(items)),
+		})
+	}
+	return decks
 }
 
 func (c *Client) sendNetworkFee(height int64) error {

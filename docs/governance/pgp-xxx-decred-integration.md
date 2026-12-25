@@ -39,18 +39,18 @@ Full chain behavior and operator runbook are specified in [`docs/chains/decred.m
   2. **Layer 2 (`CheckObservationFinality`):** Implements `observer.finalityChecker` using bounded non-blocking async lookups (`defaultConfirmationLookupTimeout = 1s`, matching `bitcoincash`) that verify `header(C).Confirmations >= 1`, `header(C.NextHash).Confirmations >= 1`, `(header(C.NextHash).VoteBits & 0x0001) == 1`, and `approvedConfs >= confirmationRequired`, untracking dropped transactions on `TxStatusErrata`.
 - **Confirmation Parameters (Launch Defaults):**
   - Denominator: deterministic total block subsidy (`standalone.SubsidyCache.CalcBlockSubsidy(height)`, ~4.95 DCR across PoW+PoS+Treasury; `DefaultCoinbase() = 5.0`), never miner-controlled fees and never the 1% PoW-only coinbase.
-  - `bifrost.chains.dcr.min_confirmations = 1` (on top of 1-block PoS vote delay = 2 PoS-approved blocks / 3 raw blocks ≈ 15 min).
+  - `bifrost.chains.dcr.min_confirmations = 1` (on top of 1-block PoS vote delay = 2 blocks above inclusion / 2 PoS-approved blocks / 3 raw blocks ≈ 15 min).
   - `ConfMultiplierBasisPoints-DCR = 100000` (10× total subsidy ≈ 50 DCR per confirmation).
-  - `MaxConfirmations-DCR = 6` (6 voted blocks = 7 raw blocks ≈ 35 min).
-  - `querier_quotes.go`: `confFloor = 2`, `MaxConfirmations` cap enforced.
+  - `MaxConfirmations-DCR = 2` (2 blocks above inclusion = 1 PoS vote + 1 extra = 3 raw blocks ≈ 15 min).
+  - `querier_quotes.go`: `confFloor = 2`, `MaxConfirmations-DCR` cap enforced (matches Bifrost total blocks above inclusion).
 - **Fee & Dust Policy:**
-  - `DustThreshold() = 10_000` atoms (`0.0001 DCR`, safely above `dcrd`'s 6,030-atom P2PKH dust rule).
-  - `dcrFixedMinRelayFeeAtoms = 10_000` atoms / 1,000 B (`10 atoms/byte`, daemon-independent constant).
+  - `DustThreshold() = 10_000` atoms (`0.0001 DCR`, safely above `dcrd`'s 6,030-atom P2PKH dust rule; outputs `< 10,000` atoms ignored).
+  - `DefaultMinRelayFeeAtomsPerKB = 10_000` atoms / 1,000 B (`10 atoms/byte`, daemon-independent constant).
   - `EstimateAverageTxSize = 1500` bytes (so `MaxGas = (3/2) × 1500 × feeRate = 22,500` atoms at `10 atoms/B` covers up to 10-input P2PKH outbounds above `dcrd`'s minimum relay fee).
   - `min_sats_per_byte = 10`, `max_sats_per_byte = 500`.
   - Low-S consensus normalization (`s.IsOverHalfOrder() → s.Negate()`), `ecdsa.Verify`, and full `txscript.NewEngine` execution (NULLFAIL fatal) on every signed input prior to broadcast (`sendrawtransaction <hex> true`).
-- **UTXO Backend (Option 1 — Single Container):** Single `decred/dcrd` container built from pinned `release-v2.1.7` source commit `e07b56553d6d6af84aa139e33b4f6368c55c9d2d` (`--txindex`, HTTPS TLS `rpc.cert` with `--altdnsnames`) paired with Bifrost's local LevelDB `vaultUTXOStore` (with automatic cold-join `BackfillVaults`) and consensus O(1) `gettxout <txid> <vout> 0 false` verification (mirroring Maya's Cardano `vault_utxos.go`). Signer-cache recovery under `SkipSignerCacheDCR` uses `SignTxCacheCheck`, `SetSignedWithTTL`, and `core.VerifyTxPresence` (`VoteBits`-aware).
-- **Memos:** `MaxMemoLength = 255` bytes (canonical `OP_PUSHDATA1` inside `dcrd`'s 256-byte `MaxDataCarrierSizeV0`). Non-printable ASCII bytes outside `0x20..0x7e` are treated as empty memo (incrementing `observer_errors_total{error_name="memo_non_printable"}`) so deposits are refunded rather than stranded.
+- **UTXO Backend (Option 1 — Single Container):** Single `decred/dcrd` container built from pinned `release-v2.1.7` source commit `e07b56553d6d6af84aa139e33b4f6368c55c9d2d` (`--txindex`, HTTPS TLS `rpc.cert` with `--altdnsnames`) paired with Bifrost's local LevelDB `vaultUTXOStore` (with dynamic vault-age, chunked/resumable `BackfillVaultsFrom` and fail-closed solvency backfill) and bounded-parallel consensus O(1) `gettxout <txid> <vout> 0 false` verification (mirroring Maya's Cardano `vault_utxos.go`). Signer-cache recovery under `SkipSignerCacheDCR` uses `SignTxCacheCheck`, `SetSignedWithTTL`, and `core.VerifyTxPresence` (`VoteBits`-aware).
+- **Memos:** Outbounds capped at `MaxMemoLength = 255` bytes (canonical `OP_PUSHDATA1` inside `dcrd`'s 256-byte `MaxDataCarrierSizeV0`). Inbounds concatenate version-0 0-atom `OP_RETURN` outputs in output order up to MAYAChain's 512-byte `MaxMayaMemoSize` (ignoring non-zero-value `OP_RETURN` outputs). Non-printable ASCII bytes outside `0x20..0x7e` are treated as empty memo (incrementing `observer_errors_total{error_name="memo_non_printable"}`) so deposits are refunded rather than stranded.
 
 ## 4. Rationale and alternatives
 
@@ -70,7 +70,7 @@ Full chain behavior and operator runbook are specified in [`docs/chains/decred.m
 - **Stakeholder Disapproval (`VoteBits`):** Mitigated by the two-layer defense (Layer 1 approval-bound scanner + voting-block `BlockMeta`; Layer 2 non-blocking `CheckObservationFinality` checking `header(C.NextHash).VoteBits & 1 == 1`) plus `VoteBits`-aware `VerifyTxPresence` for `SkipSignerCacheDCR`, verified against a live 7-scenario `dcrd v2.1.7` regnet `chaingen` disapproval, cold-backfill, and consolidation suite.
 - **Script Version & Tree Spoofing:** Strictly enforcing `vout.Version == 0` and scanning `B.RawTx` only prevents anyone-can-spend non-zero script-version deposits and stake-tree spoofing.
 - **PubKey Derivation Burn Prevention:** Explicitly computing `RIPEMD160(BLAKE256(pk.Bytes()))` via `stdaddr.NewAddressPubKeyEcdsaSecp256k1V0Raw` (tested explicitly against SHA-256 inequality) prevents unspendable Asgard vaults.
-- **TSS Keysign Determinism & Concurrency:** Pinning `dcrFixedMinRelayFeeAtoms = 10_000`, `min_confirmations`, `min_sats_per_byte`, `max_sats_per_byte`, deterministic `(height, txid, vout)` UTXO selection, and exporting `GetVaultLock(vaultPubKey string) *sync.Mutex` prevents keysign splits and outbound/consolidation races.
+- **TSS Keysign Determinism & Concurrency:** Pinning `DefaultMinRelayFeeAtomsPerKB = 10_000`, `min_confirmations`, `min_sats_per_byte`, `max_sats_per_byte`, deterministic `(height, txid, vout)` UTXO selection, and exporting `GetVaultLock(vaultPubKey string) *sync.Mutex` prevents keysign splits and outbound/consolidation races.
 - **Rolling-Upgrade Safety & Halts:** Every unversioned predicate gates on `common/chain_activation.go`; `migrateStoreV137DCRAliases` purges invalid pre-activation `DCR` MAYAName aliases; `DCR` is excluded from `haltchain_known_thorchain_chains`; `HaltDCRChain`, `HaltDCRTrading`, `HaltSigningDCR`, and `PauseLPDCR` launch locked until pool seeding.
 
 ## 7. Implementation and feasibility
@@ -79,7 +79,7 @@ Implementation touches standard, well-isolated surfaces in `mayanode` and `node-
 
 - `mayanode/common/`: `chain_activation.go`, `chain.go`, `asset.go`, `address.go` (`V137`), `pubkey.go`, plus activation/address/pubkey/fuzz tests.
 - `mayanode/x/mayachain/`: `support_chains_*_{v136,current}.go`, `manager_store_v137_dcr.go`, `handler_add_liquidity.go`, `querier_quotes.go`.
-- `mayanode/bifrost/`: standalone `pkg/chainclients/decred/` (`rpc/`, `core/`, `client.go`, `signer.go`, `tss_signable.go`, `key_sign_wrapper.go`), `loadchains.go`, `exinfo/reporter_solvency.go`, `config/{config.go,default.yaml}`, `build/docker/{docker-compose.yml,mocknet/decred/}`, `build/scripts/bifrost.sh`, plus `test/simulation/pkg/decred/` and `test/regression/suites/dcr/`.
+- `mayanode/bifrost/`: standalone `pkg/chainclients/decred/` (`rpc/`, `core/`, `client.go`, `signer.go`, `tss_signable.go`, `key_sign_wrapper.go`, plus adapter unit tests), `loadchains.go`, `exinfo/reporter_solvency.go`, `config/{config.go,default.yaml}`, `build/docker/{docker-compose.yml,mocknet/decred/}`, plus `test/simulation/pkg/decred/` and `test/regression/suites/dcr/`.
 - `node-launcher`: `ci/images/decred-daemon/` (pinned `dcrd` `release-v2.1.7` commit `e07b56553d6d6af84aa139e33b4f6368c55c9d2d`), `decred-daemon/` Helm chart (`50Gi` PVC, TLS `rpc.cert`), `bifrost/`, `mayanode-stack/`, `scripts/core.sh`.
 
 All required `decred/dcrd` Go sub-modules (`wire`, `txscript/v4`, `chaincfg/v3`, `dcrjson/v4`, `rpc/jsonrpc/types/v4`, `blockchain/standalone/v2`) are pure Go and compile cleanly against `mayanode`'s existing `secp256k1/v4@v4.2.0` replace directive. Verified on an x86_64 Linux desktop with `-race`: `decred/rpc` (`95.8%`), `decred/core` (`85.5%`, combined `86.9%`), live 7-scenario `dcrd v2.1.7` regnet disapproval/backfill/consolidation suite, live `regnet-voter` + `test/simulation/pkg/decred/wallet` E2E (`255`-byte `OP_RETURN`), `test/regression/suites/dcr/` YAML suites, and live read-only mainnet SDK smoke tests against `data.dcr.pw` and `dcrdata.org` (`@xchainjs/xchain-decred` and SwapKit `Chain.Decred`). Requires a `v1.137.0` release and Maya CI verification (including `tss-lib-private` build access).
@@ -93,7 +93,7 @@ All required `decred/dcrd` Go sub-modules (`wire`, `txscript/v4`, `chaincfg/v3`,
   ```bash
   mayanode tx mayachain mimir ACCEPT_PGP-xxx 1 --from <node_key> --chain-id mayachain-mainnet-v1
   ```
-- **Admin Mimir Keys at Launch:** Pre-release lock via `HaltDCRChain=1`, `HaltDCRTrading=1`, `PauseLPDCR=1`, `ConfMultiplierBasisPoints-DCR=100000`, `MaxConfirmations-DCR=6` (following [`docs/chains/decred.md`](../chains/decred.md)).
+- **Admin Mimir Keys at Launch:** Pre-release lock via `HaltDCRChain=1`, `HaltDCRTrading=1`, `PauseLPDCR=1`, `ConfMultiplierBasisPoints-DCR=100000`, `MaxConfirmations-DCR=2` (following [`docs/chains/decred.md`](../chains/decred.md)).
 
 ## 9. Duration, success measures and renewal
 

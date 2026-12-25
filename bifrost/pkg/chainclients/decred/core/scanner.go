@@ -296,7 +296,7 @@ func (s *Scanner) processReorg(
 	if err != nil {
 		return nil, err
 	}
-	if prevMeta == nil || strings.EqualFold(prevMeta.BlockHash, vHdr.PreviousHash) {
+	if prevMeta == nil || prevMeta.BlockHash == "" || strings.EqualFold(prevMeta.BlockHash, vHdr.PreviousHash) {
 		return nil, nil
 	}
 
@@ -342,14 +342,19 @@ func (s *Scanner) processReorg(
 		affected[l], affected[r] = affected[r], affected[l]
 	}
 
-	// Atomically roll back VaultUTXOStore from the earliest diverged height.
-	if err := s.store.RollbackUTXOsFrom(earliestHeight); err != nil {
-		return nil, fmt.Errorf("fail to rollback vault UTXOs from height %d: %w", earliestHeight, err)
+	// Stage all replacement-block RPC reads and ConfirmTxApproved checks in memory
+	// BEFORE mutating LevelDB so any transient RPC failure or unvoted-tip retry
+	// never leaves partial UTXO rollbacks or prematurely tracked observed txs.
+	type stagedReplacement struct {
+		height    int64
+		blockHash string
+		meta      *BlockMeta
+		approved  bool
+		txs       []ObservedTx
+		created   []UTXO
+		spent     []OutPoint
 	}
-
-	// Rescan replacement blocks at each affected height and rebuild UTXO state.
-	var rescanned []ObservedTx
-	replacementMetas := make(map[int64]*BlockMeta, len(affected))
+	staged := make([]stagedReplacement, 0, len(affected))
 	for _, oldBM := range affected {
 		h := oldBM.Height
 		newVHash, err := s.rpc.GetBlockHash(ctx, h+1)
@@ -365,6 +370,10 @@ func (s *Scanner) processReorg(
 			PreviousHash: newVHdr.PreviousHash,
 			BlockHash:    newVHdr.Hash,
 		}
+		item := stagedReplacement{
+			height: h,
+			meta:   newBM,
+		}
 		if (newVHdr.VoteBits & VoteBitsApprovedMask) != 0 {
 			blk, err := s.rpc.GetBlockVerboseTx(ctx, newVHdr.PreviousHash)
 			if err != nil {
@@ -374,34 +383,20 @@ func (s *Scanner) processReorg(
 			if err != nil {
 				return nil, fmt.Errorf("rescan extract height %d: %w", h, err)
 			}
-			if err := s.store.RecordApprovedBlockUTXOs(h, created, spent); err != nil {
-				return nil, fmt.Errorf("rescan record UTXOs height %d: %w", h, err)
-			}
 			for _, tx := range txs {
 				if vaults.IsVaultAddress(tx.Sender) {
 					newBM.AddSelfTransaction(tx.Tx)
 				} else {
 					newBM.AddCustomerTransaction(tx.Tx)
 				}
-				s.txBlockLock.Lock()
-				added, trackErr := s.store.TrackObservedTx(tx.Tx, h)
-				if trackErr == nil {
-					_ = s.store.SaveTxBlock(tx.Tx, TxBlock{
-						Height:     h,
-						BlockHash:  blk.Hash,
-						RecordedAt: fetchHeight,
-					})
-				}
-				s.txBlockLock.Unlock()
-				if trackErr != nil {
-					return nil, trackErr
-				}
-				if added {
-					rescanned = append(rescanned, tx)
-				}
 			}
+			item.approved = true
+			item.blockHash = blk.Hash
+			item.txs = txs
+			item.created = created
+			item.spent = spent
 		}
-		replacementMetas[h] = newBM
+		staged = append(staged, item)
 	}
 
 	// Re-confirm every transaction previously observed in the affected blocks.
@@ -425,20 +420,64 @@ func (s *Scanner) processReorg(
 						Chain: common.DCRChain,
 					})
 				}
-				// Untrack the invalidated tx so if a later approved block re-mines
-				// it (Scenario 3), the scanner observes it cleanly once.
-				s.txBlockLock.Lock()
-				_ = s.store.UntrackObservedTx(txid)
-				_ = s.store.DeleteTxBlock(txid)
-				s.txBlockLock.Unlock()
 			}
 		}
 	}
 
-	// Persist replacement BlockMetas.
-	for _, newBM := range replacementMetas {
-		if err := s.store.SaveBlockMeta(newBM); err != nil {
-			return nil, fmt.Errorf("fail to persist replacement block meta %d: %w", newBM.Height, err)
+	// All RPC lookups succeeded: commit LevelDB UTXO rollback, replacement UTXOs,
+	// errata untracks, observed-tx tracking, and replacement BlockMetas.
+	if err := s.store.RollbackUTXOsFrom(earliestHeight); err != nil {
+		return nil, fmt.Errorf("fail to rollback vault UTXOs from height %d: %w", earliestHeight, err)
+	}
+
+	s.txBlockLock.Lock()
+	for _, e := range errata {
+		// Untrack the invalidated tx so if a later approved block re-mines
+		// it (Scenario 3), the scanner observes it cleanly once.
+		if err := s.store.UntrackObservedTx(e.TxID); err != nil {
+			s.txBlockLock.Unlock()
+			return nil, fmt.Errorf("fail to untrack errata tx %s: %w", e.TxID, err)
+		}
+		if err := s.store.DeleteTxBlock(e.TxID); err != nil {
+			s.txBlockLock.Unlock()
+			return nil, fmt.Errorf("fail to delete errata tx block %s: %w", e.TxID, err)
+		}
+	}
+	s.txBlockLock.Unlock()
+
+	var rescanned []ObservedTx
+	for _, item := range staged {
+		if item.approved {
+			if err := s.store.RecordApprovedBlockUTXOs(item.height, item.created, item.spent); err != nil {
+				return nil, fmt.Errorf("rescan record UTXOs height %d: %w", item.height, err)
+			}
+			for _, tx := range item.txs {
+				s.txBlockLock.Lock()
+				added, trackErr := s.store.TrackObservedTx(tx.Tx, item.height)
+				if trackErr != nil {
+					s.txBlockLock.Unlock()
+					return nil, trackErr
+				}
+				if tbErr := s.store.SaveTxBlock(tx.Tx, TxBlock{
+					Height:     item.height,
+					BlockHash:  item.blockHash,
+					RecordedAt: fetchHeight,
+				}); tbErr != nil {
+					s.txBlockLock.Unlock()
+					return nil, tbErr
+				}
+				s.txBlockLock.Unlock()
+				if added {
+					rescanned = append(rescanned, tx)
+				}
+			}
+		}
+	}
+
+	// Persist replacement BlockMetas last.
+	for _, item := range staged {
+		if err := s.store.SaveBlockMeta(item.meta); err != nil {
+			return nil, fmt.Errorf("fail to persist replacement block meta %d: %w", item.height, err)
 		}
 	}
 
@@ -519,6 +558,7 @@ func (s *Scanner) extractBlockTxs(
 	var observed []ObservedTx
 	var created []UTXO
 	var spent []OutPoint
+	var createdOPs map[string]struct{}
 
 	var totalNonVaultFeeAtoms uint64
 	var totalNonVaultBytes uint64
@@ -529,17 +569,42 @@ func (s *Scanner) extractBlockTxs(
 			continue
 		}
 
-		// Record all regular-tree spends for VaultUTXOStore tracking.
+		// Check regular-tree inputs once against VaultUTXOStore (and intra-block
+		// created vault outputs) to both detect vault spends and avoid pushing
+		// unrelated user inputs into RecordApprovedBlockUTXOs.
+		isCandidateSpend := false
 		for _, vin := range tx.Vin {
-			if vin.Tree == wire.TxTreeRegular && vin.Txid != "" {
-				spent = append(spent, OutPoint{TxID: vin.Txid, Vout: vin.Vout})
+			if vin.Tree != wire.TxTreeRegular || vin.Txid == "" {
+				continue
+			}
+			op := OutPoint{TxID: vin.Txid, Vout: vin.Vout}
+			tracked, err := s.store.HasTrackedVaultUTXO(op.TxID, op.Vout)
+			if err != nil {
+				return nil, nil, nil, 0, fmt.Errorf("%w: check vault spend candidate %s: %w", btypes.ErrRetryableBlockScan, tx.Txid, err)
+			}
+			intraCreated := false
+			if !tracked && len(createdOPs) > 0 {
+				_, intraCreated = createdOPs[op.Key()]
+			}
+			if tracked || intraCreated {
+				spent = append(spent, op)
+				isCandidateSpend = true
+			}
+		}
+		if !isCandidateSpend && tx.Vin[0].ScriptSig != nil && tx.Vin[0].ScriptSig.Hex != "" {
+			if sigScript, err := hex.DecodeString(tx.Vin[0].ScriptSig.Hex); err == nil {
+				if addr := extractP2PKHAddrFromSigScript(sigScript, s.params); addr != "" && vaults.IsVaultAddress(addr) {
+					isCandidateSpend = true
+				}
 			}
 		}
 
-		// Inspect outputs for vault payments (strict version-0 enforcement) and
-		// collect vault UTXOs to index in VaultUTXOStore.
+		// Inspect outputs once (decoding each version-0 scriptPubKey a single time
+		// for reuse by parseVaultTx and ExtractMemo) and collect candidate vault UTXOs.
+		createdStart := len(created)
 		hasVaultOutput := false
-		for _, vout := range tx.Vout {
+		decodedScripts := make([][]byte, len(tx.Vout))
+		for vIdx, vout := range tx.Vout {
 			if vout.Version != 0 {
 				if vout.Value > 0 {
 					s.emitMetric(MetricInvalidScriptVersion)
@@ -550,6 +615,7 @@ func (s *Scanner) extractBlockTxs(
 			if err != nil {
 				continue
 			}
+			decodedScripts[vIdx] = pkScript
 			st, addrs := stdscript.ExtractAddrsV0(pkScript, s.params)
 			if st != stdscript.STPubKeyHashEcdsaSecp256k1 || len(addrs) != 1 {
 				continue
@@ -573,13 +639,6 @@ func (s *Scanner) extractBlockTxs(
 			}
 		}
 
-		// Determine if this tx could be a vault spend without an unnecessary RPC
-		// for unrelated user-to-user transactions.
-		isCandidateSpend, err := s.isVaultSpendCandidate(tx, vaults)
-		if err != nil {
-			return nil, nil, nil, 0, fmt.Errorf("%w: check vault spend candidate %s: %w", btypes.ErrRetryableBlockScan, tx.Txid, err)
-		}
-
 		if !hasVaultOutput && !isCandidateSpend {
 			// Pure non-vault regular tx: fold into market fee rate using Decred's
 			// consensus witness vin.AmountIn (zero extra RPCs!).
@@ -590,14 +649,29 @@ func (s *Scanner) extractBlockTxs(
 			continue
 		}
 
-		obs, isVaultRelated, isVaultSender, err := s.parseVaultTx(ctx, tx, blk.Height, vaults)
+		obs, isVaultRelated, isVaultSender, err := s.parseVaultTxWithScripts(ctx, tx, blk.Height, vaults, decodedScripts)
 		if err != nil {
 			if btypes.IsRetryableBlockScanError(err) {
 				return nil, nil, nil, 0, err
 			}
+			// Drop external sub-dust outputs from created even on skipped malformed txs.
+			created = filterCreatedUTXOs(created, createdStart, false)
+			recordCreatedOPs(&createdOPs, created[createdStart:])
 			s.logger.Warn().Err(err).Str("txid", tx.Txid).Msg("skipping malformed vault-related tx")
 			continue
 		}
+
+		// Mark self-change outputs for vault-sender txs using only this tx's slice
+		// range, and exclude unspendable external sub-dust outputs (< DustThresholdAtoms).
+		if isVaultSender {
+			for j := createdStart; j < len(created); j++ {
+				created[j].IsSelf = true
+			}
+		} else {
+			created = filterCreatedUTXOs(created, createdStart, false)
+		}
+		recordCreatedOPs(&createdOPs, created[createdStart:])
+
 		if !isVaultRelated {
 			if feeAtoms, txBytes, ok := calcTxFeeFromWitness(tx); ok && txBytes > 0 {
 				totalNonVaultFeeAtoms += feeAtoms
@@ -609,14 +683,6 @@ func (s *Scanner) extractBlockTxs(
 			continue
 		}
 		if obs != nil {
-			// Mark self-change outputs in created UTXOs when sender is a vault.
-			if isVaultSender {
-				for j := range created {
-					if strings.EqualFold(created[j].TxID, tx.Txid) {
-						created[j].IsSelf = true
-					}
-				}
-			}
 			observed = append(observed, *obs)
 		}
 	}
@@ -627,6 +693,32 @@ func (s *Scanner) extractBlockTxs(
 		marketFeeRate = (totalNonVaultFeeAtoms + totalNonVaultBytes - 1) / totalNonVaultBytes
 	}
 	return observed, created, spent, marketFeeRate, nil
+}
+
+func filterCreatedUTXOs(created []UTXO, start int, keepSubDust bool) []UTXO {
+	if keepSubDust || start >= len(created) {
+		return created
+	}
+	dst := start
+	for j := start; j < len(created); j++ {
+		if uint64(created[j].Value) >= DustThresholdAtoms {
+			created[dst] = created[j]
+			dst++
+		}
+	}
+	return created[:dst]
+}
+
+func recordCreatedOPs(set *map[string]struct{}, added []UTXO) {
+	if len(added) == 0 {
+		return
+	}
+	if *set == nil {
+		*set = make(map[string]struct{}, len(added))
+	}
+	for _, u := range added {
+		(*set)[OutPoint{TxID: u.TxID, Vout: u.Vout}.Key()] = struct{}{}
+	}
 }
 
 // isVaultSpendCandidate checks fast local signals (VaultUTXOStore hit OR P2PKH
@@ -717,6 +809,16 @@ func (s *Scanner) parseVaultTx(
 	height int64,
 	vaults VaultResolver,
 ) (*ObservedTx, bool, bool, error) {
+	return s.parseVaultTxWithScripts(ctx, tx, height, vaults, nil)
+}
+
+func (s *Scanner) parseVaultTxWithScripts(
+	ctx context.Context,
+	tx *dcrtypes.TxRawResult,
+	height int64,
+	vaults VaultResolver,
+	decodedScripts [][]byte,
+) (*ObservedTx, bool, bool, error) {
 	sender, err := s.resolveSender(ctx, tx)
 	if err != nil {
 		return nil, false, false, err
@@ -725,8 +827,22 @@ func (s *Scanner) parseVaultTx(
 		return nil, false, false, nil
 	}
 
+	scriptFor := func(vIdx int, vout dcrtypes.Vout) ([]byte, bool) {
+		if vout.Version != 0 {
+			return nil, false
+		}
+		if decodedScripts != nil && vIdx < len(decodedScripts) {
+			return decodedScripts[vIdx], len(decodedScripts[vIdx]) > 0
+		}
+		pkScript, decErr := hex.DecodeString(vout.ScriptPubKey.Hex)
+		if decErr != nil || len(pkScript) == 0 {
+			return nil, false
+		}
+		return pkScript, true
+	}
+
 	isVaultSender := vaults.IsVaultAddress(sender)
-	memo, nonPrintable := ExtractMemo(tx, s.params)
+	memo, nonPrintable := extractMemoFromScripts(tx, decodedScripts)
 	if nonPrintable {
 		s.emitMetric(MetricMemoNonPrintable)
 	}
@@ -738,12 +854,9 @@ func (s *Scanner) parseVaultTx(
 		// Vault outbound / migration / consolidation:
 		// First non-vault output (version 0) is the destination; if all outputs pay
 		// the sender vault itself, treat as consolidation (self-to-self).
-		for _, vout := range tx.Vout {
-			if vout.Version != 0 {
-				continue
-			}
-			pkScript, err := hex.DecodeString(vout.ScriptPubKey.Hex)
-			if err != nil {
+		for vIdx, vout := range tx.Vout {
+			pkScript, ok := scriptFor(vIdx, vout)
+			if !ok {
 				continue
 			}
 			st, addrs := stdscript.ExtractAddrsV0(pkScript, s.params)
@@ -770,12 +883,9 @@ func (s *Scanner) parseVaultTx(
 		}
 		if destAddr == "" {
 			// Consolidation back to sender vault.
-			for _, vout := range tx.Vout {
-				if vout.Version != 0 {
-					continue
-				}
-				pkScript, err := hex.DecodeString(vout.ScriptPubKey.Hex)
-				if err != nil {
+			for vIdx, vout := range tx.Vout {
+				pkScript, ok := scriptFor(vIdx, vout)
+				if !ok {
 					continue
 				}
 				st, addrs := stdscript.ExtractAddrsV0(pkScript, s.params)
@@ -791,14 +901,14 @@ func (s *Scanner) parseVaultTx(
 			}
 		}
 	} else {
-		// Customer inbound: find the first version-0 P2PKH output paying a vault
-		// and sum all outputs paying that vault address.
-		for _, vout := range tx.Vout {
-			if vout.Version != 0 {
-				continue
-			}
-			pkScript, err := hex.DecodeString(vout.ScriptPubKey.Hex)
-			if err != nil {
+		// Customer inbound: sum outputs per version-0 P2PKH vault address in vout
+		// order and observe the first vault whose total meets DustThresholdAtoms
+		// so a sub-dust output to vault A cannot mask a valid deposit to vault B.
+		var vaultOrder []string
+		vaultSums := make(map[string]uint64)
+		for vIdx, vout := range tx.Vout {
+			pkScript, ok := scriptFor(vIdx, vout)
+			if !ok {
 				continue
 			}
 			st, addrs := stdscript.ExtractAddrsV0(pkScript, s.params)
@@ -813,15 +923,19 @@ func (s *Scanner) parseVaultTx(
 			if err != nil || atoms <= 0 {
 				continue
 			}
-			if destAddr == "" {
-				destAddr = addr
+			if _, seen := vaultSums[addr]; !seen {
+				vaultOrder = append(vaultOrder, addr)
 			}
-			if addr == destAddr {
-				totalAtoms += uint64(atoms)
+			vaultSums[addr] += uint64(atoms)
+		}
+		for _, addr := range vaultOrder {
+			if vaultSums[addr] >= DustThresholdAtoms {
+				destAddr = addr
+				totalAtoms = vaultSums[addr]
+				break
 			}
 		}
-		// Enforce dust threshold on customer inbounds (0.0001 DCR = 10,000 atoms).
-		if totalAtoms < DustThresholdAtoms {
+		if destAddr == "" {
 			return nil, false, false, nil
 		}
 	}
@@ -881,23 +995,37 @@ func (s *Scanner) resolveSender(ctx context.Context, tx *dcrtypes.TxRawResult) (
 	return addrs[0].String(), nil
 }
 
-// ExtractMemo concatenates all version-0 OP_RETURN (STNullData) payloads in vout
-// order using Decred's two-step MakeScriptTokenizer(0, pkScript):
+// ExtractMemo concatenates all 0-atom version-0 OP_RETURN (STNullData) payloads
+// in vout order using Decred's two-step MakeScriptTokenizer(0, pkScript):
 //   - Step 1: tok.Next() parses OP_RETURN (tok.Data() == nil)
 //   - Step 2: tok.Next() parses the canonical push (1-byte, OP_PUSHDATA1, OP_PUSHDATA2)
 //
-// Bare OP_RETURN (0x6a) yields empty bytes. If any extracted byte is outside
-// printable ASCII (0x20..0x7e), returns ("", true) so Maya cleanly refunds the
-// inbound and increments observer_errors_total{error_name="memo_non_printable"}.
+// Bare OP_RETURN (0x6a) yields empty bytes. Non-zero-value OP_RETURN outputs are
+// ignored. If any extracted byte is outside printable ASCII (0x20..0x7e), returns
+// ("", true) so Maya cleanly refunds the inbound and increments
+// observer_errors_total{error_name="memo_non_printable"}.
 func ExtractMemo(tx *dcrtypes.TxRawResult, _ *chaincfg.Params) (string, bool) {
+	return extractMemoFromScripts(tx, nil)
+}
+
+func extractMemoFromScripts(tx *dcrtypes.TxRawResult, decodedScripts [][]byte) (string, bool) {
 	var buf []byte
-	for _, vout := range tx.Vout {
-		if vout.Version != 0 {
+	for vIdx, vout := range tx.Vout {
+		if vout.Version != 0 || vout.Value != 0 {
 			continue
 		}
-		pkScript, err := hex.DecodeString(vout.ScriptPubKey.Hex)
-		if err != nil || len(pkScript) == 0 {
-			continue
+		var pkScript []byte
+		if decodedScripts != nil && vIdx < len(decodedScripts) {
+			pkScript = decodedScripts[vIdx]
+			if len(pkScript) == 0 {
+				continue
+			}
+		} else {
+			var err error
+			pkScript, err = hex.DecodeString(vout.ScriptPubKey.Hex)
+			if err != nil || len(pkScript) == 0 {
+				continue
+			}
 		}
 		if stdscript.DetermineScriptTypeV0(pkScript) != stdscript.STNullData {
 			continue
@@ -1043,11 +1171,14 @@ func (s *Scanner) TotalBlockSubsidy(blockHeight int64) int64 {
 }
 
 // RequiredConfirmations computes the additional voted-block confirmations required
-// for a set of observed transactions at blockHeight:
+// beyond the mandatory 1-block PoS vote approval for a set of observed transactions
+// at blockHeight:
 //   - Zero-inbound (vault-spend-only) blocks return 0 (finalize immediately once PoS-approved).
-//   - Customer inbounds use deterministic total block subsidy (PoW+PoS+Treasury),
-//     confMultiplierBasisPoints (default 100000 = 10x total subsidy ~50 DCR/conf),
-//     maxConfirmations cap (e.g. 6), and minConfirmations floor (default 1).
+//   - Customer inbounds compute total blocks above inclusion from deterministic total
+//     block subsidy (PoW+PoS+Treasury) and confMultiplierBasisPoints, capped at
+//     maxConfirmations (e.g., MaxConfirmations-DCR=2 => 2 blocks above inclusion =
+//     1 PoS vote + 1 extra = 3 raw blocks), then subtract 1 for the already-completed
+//     PoS vote block and apply the minConfirmations floor (default 1).
 func (s *Scanner) RequiredConfirmations(
 	txs []ObservedTx,
 	blockHeight int64,
@@ -1079,11 +1210,18 @@ func (s *Scanner) RequiredConfirmations(
 		confValue = 1
 	}
 
-	confirm := totalInboundValue / confValue
-	if maxConfirmations > 0 && confirm > maxConfirmations {
-		confirm = maxConfirmations
+	// totalBlocks is the total blocks above inclusion (matching querier_quotes.go
+	// and MaxConfirmations-DCR). Subtract 1 because FetchApprovedBlock already
+	// waits for the 1-block PoS vote approval before emitting observations.
+	totalBlocks := totalInboundValue / confValue
+	if maxConfirmations > 0 && totalBlocks > maxConfirmations {
+		totalBlocks = maxConfirmations
 	}
-	result := safeInt64FromUint64(confirm)
+	var extra uint64
+	if totalBlocks > 1 {
+		extra = totalBlocks - 1
+	}
+	result := safeInt64FromUint64(extra)
 	if result < s.cfg.MinConfirmations {
 		result = s.cfg.MinConfirmations
 	}

@@ -30,10 +30,13 @@ observe, or keygen DCR.
 
 ## Inbounds
 
-- Send DCR to the `inbound_addresses` address (`Ds…`) with the ASCII memo in a
-  version-0 0-atom `OP_RETURN` (`STNullData`) output up to **255 bytes**
-  (`MaxMemoLength = 255`, staying within canonical `OP_PUSHDATA1` inside
-  `dcrd`'s 256-byte `MaxDataCarrierSizeV0`).
+- Send DCR to the `inbound_addresses` address (`Ds…`) with the ASCII memo in
+  one or more version-0 **0-atom** `OP_RETURN` (`STNullData`) outputs. Outbounds
+  are capped at **255 bytes** (`MaxMemoLength = 255`, staying within canonical
+  `OP_PUSHDATA1` inside `dcrd`'s 256-byte `MaxDataCarrierSizeV0`); inbounds
+  concatenate multiple 0-atom version-0 `OP_RETURN` outputs in output order up
+  to MAYAChain's 512-byte `MaxMayaMemoSize` (non-zero-value `OP_RETURN` outputs
+  are ignored).
 - Every output is checked for **`vout.Version == 0`**. In Decred consensus any
   non-zero script version succeeds unconditionally (anyone-can-spend); outputs
   with `vout.Version != 0` are never credited, parsed as memos, or counted in
@@ -49,7 +52,8 @@ observe, or keygen DCR.
   observed and refunded instead of stranded in the vault.
 - The sender is `vin[0]`'s funding output, which must be a single-key version-0
   P2PKH or P2SH output; multi-sig or stake-tree inputs are ignored.
-- Dust (`<= 10,000` atoms = `0.0001 DCR`) is ignored.
+- Dust (`< 10,000` atoms = `0.0001 DCR`) is ignored (for inbounds, `VaultUTXOStore`
+  indexing, and solvency balances; outputs `>= 10,000` atoms are accepted).
 - Inbounds are observed from vote-approved blocks only (no 0-conf). Vault spends
   in the mempool are tracked in a mempool deck so MAYAChain recognizes broadcast
   outbounds before mining.
@@ -91,25 +95,33 @@ Bifrost uses only Decred's deterministic **total block subsidy**
 post-DCP-0012 1% PoW / 89% PoS / 10% Treasury split; never miner-controlled
 fees and never the 1% PoW-only coinbase):
 
-- `confirm = clamp(floor(totalTxValue / (totalSubsidy * ConfMultiplierBasisPoints-DCR / 10000)), min_confirmations, MaxConfirmations-DCR)`.
+- `totalBlocks = min(floor(totalTxValue / (totalSubsidy * ConfMultiplierBasisPoints-DCR / 10000)), MaxConfirmations-DCR)` (total blocks above inclusion; `M` blocks above inclusion = `M + 1` raw blocks).
+- `extraConfirmations = max(max(totalBlocks - 1, 0), min_confirmations)` on top
+  of the mandatory 1-block PoS vote delay.
 - `bifrost.chains.dcr.min_confirmations` defaults to **`1`** on top of the
-  1-block PoS vote delay (`2` PoS-approved blocks = `3` raw blocks ≈ 15 min).
+  1-block PoS vote delay (`2` blocks above inclusion = `2` PoS-approved blocks
+  = `3` raw blocks ≈ 15 min).
 - Launch Mimir values: `ConfMultiplierBasisPoints-DCR = 100000` (10× total
-  subsidy ≈ 50 DCR per confirmation), `MaxConfirmations-DCR = 6` (7 raw blocks
-  ≈ 35 min).
-- Quote API (`x/mayachain/querier_quotes.go`) uses `confFloor = 2` and enforces
-  `MaxConfirmations-DCR`.
-- Vault spends need `0` additional confirmations once vote-approved.
+  subsidy ≈ 50 DCR per confirmation), `MaxConfirmations-DCR = 2` (`2` blocks
+  above inclusion = `2` PoS-approved blocks = `3` raw blocks ≈ 15 min).
+- Quote API (`x/mayachain/querier_quotes.go`) uses `confFloor = 2` and caps at
+  `MaxConfirmations-DCR`, matching Bifrost's total blocks above inclusion.
+- Vault spends need `0` additional confirmations once vote-approved (`1` block
+  above inclusion = `2` raw blocks).
 
 ## Outbounds & UTXO Backend
 
 - **Single-Container `dcrd --txindex` + LevelDB `vaultUTXOStore`:** Because
-  `dcrd` has no built-in wallet or address index, Bifrost tracks approved
-  version-0 vault UTXOs (`confirmations >= 2`) in a local LevelDB store (backed
-  by `FetchTxs` + automatic bounded `BackfillVaults` on first sighting of an
-  active vault address, up to `4,320` blocks / ~15 days or `start_block_height`)
-  and verifies every selected input against `dcrd`'s consensus UTXO set via O(1)
-  `gettxout <txid> <vout> 0 false` (which natively excludes disapproved blocks).
+  `dcrd` has no built-in wallet or address index, Bifrost tracks spendable
+  approved version-0 vault UTXOs (`confirmations >= 2`, `>= 10,000` atoms for
+  external outputs) in a local LevelDB store (backed by `FetchTxs` + automatic
+  chunked, resumable `BackfillVaultsFrom` sized dynamically from each vault's
+  MAYAChain creation height with a 2× safety margin and 288-block / ~1-day
+  floor, or `start_block_height`, falling back to `4,320` blocks if vault age is
+  unavailable) and verifies every selected input against `dcrd`'s consensus UTXO
+  set via bounded-parallel O(1) `gettxout <txid> <vout> 0 false` (which natively
+  excludes disapproved blocks). `GetAccountByAddress` ensures backfill completes
+  before returning a balance (failing closed on error during halts).
 - **Round-7 Checkpoints & VoteBits-Aware Signer Cache:** Round-7 checkpoints
   verify every checkpointed input live via `gettxout`; a spent input aborts
   `SignTx` without rebuilding a replacement transaction, while transient RPC
@@ -142,7 +154,7 @@ fees and never the 1% PoW-only coinbase):
 
 ## Settings That Must Match on Every Node
 
-- `dcrFixedMinRelayFeeAtoms = 10_000` atoms / 1,000 B (`10 atoms/byte`): pinned
+- `DefaultMinRelayFeeAtomsPerKB = 10_000` atoms / 1,000 B (`10 atoms/byte`): pinned
   daemon-independently in Bifrost so per-node `dcrd.conf` changes never cause
   TSS keysign splits.
 - `bifrost.chains.dcr.min_confirmations` (default `1`).
@@ -153,7 +165,7 @@ fees and never the 1% PoW-only coinbase):
 
 1. Before `1.137.0` binaries are published: admin-set `HaltDCRChain=1`,
    `HaltDCRTrading=1`, `PauseLPDCR=1`, `ConfMultiplierBasisPoints-DCR=100000`,
-   and `MaxConfirmations-DCR=6`.
+   and `MaxConfirmations-DCR=2`.
 2. Node operators deploy `decred-daemon` (source-built `dcrd` `release-v2.1.7`,
    commit `e07b56553d6d6af84aa139e33b4f6368c55c9d2d`, `--txindex`, `50Gi` PVC,
    HTTPS TLS `rpc.cert` with `--altdnsnames` mounted into `bifrost`) while

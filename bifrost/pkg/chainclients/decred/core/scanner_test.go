@@ -446,16 +446,20 @@ func TestSubsidyOnlyConfirmationCounting(t *testing.T) {
 		t.Fatalf("expected floor 1 confirmation for 10 DCR inbound, got %d", got)
 	}
 
-	// 3. Medium inbound (160 DCR / ~49.5 DCR = 3 confirmations).
+	// 3. Medium inbound (160 DCR / ~49.5 DCR = 3 blocks above inclusion => 1 PoS vote + 2 extra).
 	medIn := []ObservedTx{{Sender: custAddr, To: vaultAddr, Coins: common.Coins{common.NewCoin(common.DCRAsset, cosmos.NewUint(160_0000_0000))}}}
-	if got := scanner.RequiredConfirmations(medIn, 1_140_000, vaults, 100_000, 6); got != 3 {
-		t.Fatalf("expected 3 confirmations for 160 DCR inbound, got %d", got)
+	if got := scanner.RequiredConfirmations(medIn, 1_140_000, vaults, 100_000, 6); got != 2 {
+		t.Fatalf("expected 2 extra confirmations (3 blocks above inclusion) for 160 DCR inbound, got %d", got)
 	}
 
-	// 4. Whale inbound (10,000 DCR) is capped by MaxConfirmations-DCR=6.
+	// 4. Whale inbound (10,000 DCR) is capped by MaxConfirmations-DCR=6 (6 blocks above inclusion => 1 PoS vote + 5 extra)
+	// and MaxConfirmations-DCR=2 (2 blocks above inclusion => 1 PoS vote + 1 extra = 3 raw confs).
 	whaleIn := []ObservedTx{{Sender: custAddr, To: vaultAddr, Coins: common.Coins{common.NewCoin(common.DCRAsset, cosmos.NewUint(10_000_0000_0000))}}}
-	if got := scanner.RequiredConfirmations(whaleIn, 1_140_000, vaults, 100_000, 6); got != 6 {
-		t.Fatalf("expected cap 6 confirmations for whale inbound, got %d", got)
+	if got := scanner.RequiredConfirmations(whaleIn, 1_140_000, vaults, 100_000, 6); got != 5 {
+		t.Fatalf("expected cap 5 extra confirmations (6 blocks above inclusion) for whale inbound, got %d", got)
+	}
+	if got := scanner.RequiredConfirmations(whaleIn, 1_140_000, vaults, 100_000, 2); got != 1 {
+		t.Fatalf("expected cap 1 extra confirmation (2 blocks above inclusion) for MaxConfirmations-DCR=2, got %d", got)
 	}
 }
 
@@ -592,14 +596,17 @@ func TestMempoolVaultSpendsAndFinalityEdgeCases(t *testing.T) {
 	fc := NewFinalityChecker(mock, store, func() int64 { return height }, nil, zerolog.Nop())
 	defer fc.Stop()
 
-	// 1. Re-mined at different approved height -> TxStatusErrata.
+	// 1. Re-mined at different approved height waits for its own depth and finalizes (matching BCH, RV-002).
 	h31, h32 := makeFakeTxID(0x31), makeFakeTxID(0x32)
 	reminedTx := makeFakeTxID(0x66)
 	mock.headers[h31] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: h31, NextHash: h32, Height: 31, Confirmations: 3, VoteBits: 1}
 	mock.headers[h32] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: h32, PreviousHash: h31, Height: 32, Confirmations: 2, VoteBits: 1}
 	mock.txs[reminedTx] = &dcrtypes.TxRawResult{Txid: reminedTx, BlockHash: h31, BlockHeight: 31, Confirmations: 3}
-	if st := fc.CheckObservationFinality(reminedTx, 25, 1); st != reorg.TxStatusErrata {
-		t.Fatalf("expected TxStatusErrata when re-mined at height 31 vs observed 25, got %v", st)
+	if st := fc.CheckObservationFinality(reminedTx, 25, 1); st != reorg.TxStatusConfirmed {
+		t.Fatalf("expected TxStatusConfirmed when re-mined and PoS-approved at height 31 (conf=3, extra=1), got %v", st)
+	}
+	if st := fc.CheckObservationFinality(reminedTx, 25, 2); st != reorg.TxStatusUnknown {
+		t.Fatalf("expected TxStatusUnknown when re-mined at height 31 has only 1 extra conf (<2), got %v", st)
 	}
 
 	// 2. Unvoted tip block (Confirmations == 1) -> TxStatusUnknown.
@@ -987,5 +994,129 @@ func TestScannerExtendedReorgConfirmAndEdgeCases(t *testing.T) {
 		Vout: []dcrtypes.Vout{{Value: 2.0}},
 	}); ok {
 		t.Fatalf("totalIn < totalOut must not yield witness fee")
+	}
+}
+
+func TestReviewFixesSubDustMultiVaultMemoAndStagedReorg(t *testing.T) {
+	params := chaincfg.RegNetParams()
+	_, vaultA, scriptA := testKeyAndAddr(t, 0x91, params)
+	_, vaultB, scriptB := testKeyAndAddr(t, 0x92, params)
+	_, custAddr, custScript := testKeyAndAddr(t, 0x93, params)
+	vaults := staticVaults{vaultA: {}, vaultB: {}}
+
+	// 1. ExtractMemo ignores non-zero-value OP_RETURN outputs (RV-034).
+	memoScript, _ := stdscript.ProvablyPruneableScriptV0([]byte("=:MAYA.CACAO:maya1ok"))
+	burnedScript, _ := stdscript.ProvablyPruneableScriptV0([]byte("BURNED"))
+	gotMemo, bad := ExtractMemo(&dcrtypes.TxRawResult{
+		Vout: []dcrtypes.Vout{
+			{N: 0, Value: 0.0001, Version: 0, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Hex: hex.EncodeToString(burnedScript)}},
+			{N: 1, Value: 0, Version: 0, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Hex: hex.EncodeToString(memoScript)}},
+		},
+	}, params)
+	if bad || gotMemo != "=:MAYA.CACAO:maya1ok" {
+		t.Fatalf("expected non-zero-value OP_RETURN ignored, got (%q, %v)", gotMemo, bad)
+	}
+
+	// 2. Sub-dust spam (< 10,000 atoms) is NOT indexed in VaultUTXOStore (RV-001)
+	// and a sub-dust output to vaultA does not mask a valid deposit to vaultB (RV-005).
+	store := newTestStore(t)
+	mock := newMockRPC()
+	var lock sync.Mutex
+	scanner, err := NewScanner(mock, store, ScannerConfig{Params: params, Logger: zerolog.Nop()}, &lock, nil)
+	if err != nil {
+		t.Fatalf("NewScanner: %v", err)
+	}
+	fundTx := makeFakeTxID(0x11)
+	mock.txs[fundTx] = &dcrtypes.TxRawResult{
+		Txid: fundTx,
+		Vout: []dcrtypes.Vout{{N: 0, Value: 10.0, Version: 0, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Hex: hex.EncodeToString(custScript)}}},
+	}
+
+	dustOnlyTx := dcrtypes.TxRawResult{
+		Txid: makeFakeTxID(0x12),
+		Vin:  []dcrtypes.Vin{{Txid: fundTx, Vout: 0, Tree: wire.TxTreeRegular, AmountIn: 1.0}},
+		Vout: []dcrtypes.Vout{
+			{N: 0, Value: 0.00006030, Version: 0, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Hex: hex.EncodeToString(scriptA)}},
+		},
+	}
+	multiVaultTx := dcrtypes.TxRawResult{
+		Txid: makeFakeTxID(0x13),
+		Vin:  []dcrtypes.Vin{{Txid: fundTx, Vout: 0, Tree: wire.TxTreeRegular, AmountIn: 10.0}},
+		Vout: []dcrtypes.Vout{
+			{N: 0, Value: 0.00006030, Version: 0, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Hex: hex.EncodeToString(scriptA)}},
+			{N: 1, Value: 5.0, Version: 0, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Hex: hex.EncodeToString(scriptB)}},
+			{N: 2, Value: 0, Version: 0, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Hex: hex.EncodeToString(memoScript)}},
+		},
+	}
+
+	h49, h50, h51 := makeFakeTxID(0x49), makeFakeTxID(0x50), makeFakeTxID(0x51)
+	mock.hashes[49], mock.hashes[50], mock.hashes[51] = h49, h50, h51
+	mock.headers[h50] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: h50, PreviousHash: h49, NextHash: h51, Height: 50, Confirmations: 2, VoteBits: 1}
+	mock.headers[h51] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: h51, PreviousHash: h50, Height: 51, Confirmations: 1, VoteBits: 1}
+	mock.blocks[h50] = &dcrtypes.GetBlockVerboseResult{
+		Hash: h50, PreviousHash: h49, Height: 50,
+		RawTx: []dcrtypes.TxRawResult{
+			{Txid: makeFakeTxID(0x01), Vin: []dcrtypes.Vin{{Coinbase: "01"}}},
+			dustOnlyTx,
+			multiVaultTx,
+		},
+	}
+	ctx := context.Background()
+	res50, err := scanner.FetchApprovedBlock(ctx, 50, vaults)
+	if err != nil {
+		t.Fatalf("FetchApprovedBlock(50): %v", err)
+	}
+	if len(res50.ObservedTxs) != 1 || res50.ObservedTxs[0].To != vaultB || res50.ObservedTxs[0].Sender != custAddr {
+		t.Fatalf("expected multiVaultTx observed to vaultB, got %+v", res50.ObservedTxs)
+	}
+	unspentA, err := store.ListIndexedUnspent(vaultA)
+	if err != nil || len(unspentA) != 0 {
+		t.Fatalf("expected 0 sub-dust UTXOs indexed for vaultA, got %d, %v", len(unspentA), err)
+	}
+	unspentB, err := store.ListIndexedUnspent(vaultB)
+	if err != nil || len(unspentB) != 1 || unspentB[0].Value != 5_0000_0000 {
+		t.Fatalf("expected 1 5-DCR UTXO indexed for vaultB, got %+v, %v", unspentB, err)
+	}
+
+	// 3. Staged processReorg retry preserves rescannedTxs when ConfirmTxApproved returns
+	// TxStatusUnknown on the first attempt (RV-003).
+	h50Alt, h51Alt, h52Alt := makeFakeTxID(0x60), makeFakeTxID(0x61), makeFakeTxID(0x62)
+	txNew := dcrtypes.TxRawResult{
+		Txid: makeFakeTxID(0x14),
+		Vin:  []dcrtypes.Vin{{Txid: fundTx, Vout: 0, Tree: wire.TxTreeRegular, AmountIn: 2.0}},
+		Vout: []dcrtypes.Vout{{N: 0, Value: 1.5, Version: 0, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Hex: hex.EncodeToString(scriptA)}}},
+	}
+	mock.hashes[50] = h50Alt
+	mock.hashes[51] = h51Alt
+	mock.hashes[52] = h52Alt
+	mock.headers[h50Alt] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: h50Alt, PreviousHash: h49, NextHash: h51Alt, Height: 50, Confirmations: 3, VoteBits: 1}
+	mock.headers[h51Alt] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: h51Alt, PreviousHash: h50Alt, NextHash: h52Alt, Height: 51, Confirmations: 2, VoteBits: 1}
+	mock.headers[h52Alt] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: h52Alt, PreviousHash: h51Alt, Height: 52, Confirmations: 1, VoteBits: 1}
+	mock.blocks[h50Alt] = &dcrtypes.GetBlockVerboseResult{Hash: h50Alt, PreviousHash: h49, Height: 50, RawTx: []dcrtypes.TxRawResult{txNew}}
+	mock.blocks[h51Alt] = &dcrtypes.GetBlockVerboseResult{Hash: h51Alt, PreviousHash: h50Alt, Height: 51}
+
+	// Place old multiVaultTx into the unvoted tip block h52Alt so attempt 1 gets TxStatusUnknown!
+	mock.txs[multiVaultTx.Txid] = &dcrtypes.TxRawResult{Txid: multiVaultTx.Txid, BlockHash: h52Alt, BlockHeight: 52, Confirmations: 1}
+	if _, err := scanner.FetchApprovedBlock(ctx, 51, vaults); !btypes.IsRetryableBlockScanError(err) {
+		t.Fatalf("expected retryable error on attempt 1 while old tx sits in unvoted tip, got %v", err)
+	}
+	// txNew must NOT have been tracked on failed attempt 1!
+	if tracked, _ := store.IsObservedTx(txNew.Txid); tracked {
+		t.Fatalf("txNew must not be tracked before ConfirmTxApproved succeeds")
+	}
+
+	// Now approve h52Alt via h53Alt and retry FetchApprovedBlock(51): txNew MUST appear in RescannedTxs!
+	h53Alt := makeFakeTxID(0x63)
+	mock.hashes[53] = h53Alt
+	mock.headers[h52Alt].Confirmations = 2
+	mock.headers[h52Alt].NextHash = h53Alt
+	mock.headers[h53Alt] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: h53Alt, PreviousHash: h52Alt, Height: 53, Confirmations: 1, VoteBits: 1}
+	mock.txs[multiVaultTx.Txid].Confirmations = 2
+	res51, err := scanner.FetchApprovedBlock(ctx, 51, vaults)
+	if err != nil {
+		t.Fatalf("FetchApprovedBlock(51) retry: %v", err)
+	}
+	if !res51.ReorgDetected || len(res51.RescannedTxs) != 1 || res51.RescannedTxs[0].Tx != txNew.Txid {
+		t.Fatalf("expected txNew preserved in RescannedTxs after retry, got %+v", res51)
 	}
 }

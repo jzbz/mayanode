@@ -182,8 +182,10 @@ func (c *Client) SignTx(tx stypes.TxOutItem, mayachainHeight int64) ([]byte, []b
 			switch parsedMemo.GetType() {
 			case mem.TxMigrate:
 				mode = core.TxModeMigrate
-			case mem.TxConsolidate, mem.TxYggdrasilReturn:
+			case mem.TxConsolidate:
 				mode = core.TxModeConsolidate
+			case mem.TxYggdrasilReturn:
+				mode = core.TxModeYggdrasilReturn
 			}
 		}
 
@@ -192,12 +194,15 @@ func (c *Client) SignTx(tx stypes.TxOutItem, mayachainHeight int64) ([]byte, []b
 			maxGasAtoms = tx.MaxGas.ToCoins().GetCoin(common.DCRAsset).Amount.Uint64()
 		}
 
+		minRate, maxRate := c.feeRateBounds()
 		unsigned, err = core.BuildUnsignedTx(core.TxBuildRequest{
 			FromVaultAddress: vaultAddr.String(),
 			ToAddress:        tx.ToAddress.String(),
 			AmountAtoms:      tx.Coins.GetCoin(common.DCRAsset).Amount.Uint64(),
 			Memo:             tx.Memo,
 			GasRateAtomsPerB: c.resolveGasRate(tx),
+			MinSatsPerByte:   minRate,
+			MaxSatsPerByte:   maxRate,
 			MaxGasAtoms:      maxGasAtoms,
 			MaxUTXOsToSpend:  c.getMaximumUTXOsToSpend(),
 			UTXOs:            utxos,
@@ -299,6 +304,9 @@ func (c *Client) inputsStillUnspent(ctx context.Context, utxos []core.UTXO) (boo
 
 // BroadcastTx broadcasts a signed Decred transaction via sendrawtransaction(..., allowHighFees=true),
 // handling duplicate-tx answers from faster sibling validators idempotently.
+// Unmined mempool txids are NOT written into BlockMeta[ApprovedHeight] (the
+// scanner records mined outbounds at their true approved height), avoiding empty-
+// BlockHash stubs and spurious outbound ErrataTx.
 func (c *Client) BroadcastTx(txOut stypes.TxOutItem, payload []byte) (string, error) {
 	var msgTx wire.MsgTx
 	if err := msgTx.Deserialize(bytes.NewReader(payload)); err != nil {
@@ -309,26 +317,12 @@ func (c *Client) BroadcastTx(txOut stypes.TxOutItem, payload []byte) (string, er
 	ctx, cancel := context.WithTimeout(context.Background(), c.rpcTimeout())
 	defer cancel()
 
-	height, err := c.scanner.ApprovedHeight(ctx)
-	if err != nil {
-		height = c.scanner.CurrentHeight()
-	}
-
-	recordSelfTx := func() {
-		if metaErr := c.store.UpdateBlockMeta(height, func(bm *core.BlockMeta) {
-			bm.AddSelfTransaction(txHash)
-		}); metaErr != nil {
-			c.logger.Err(metaErr).Str("txid", txHash).Msg("fail to record self DCR tx in block meta")
-		}
-	}
-
 	cacheHash := dcrSignerCacheHash(txOut, msgTx.TxIn)
 
-	_, err = c.rpc.SendRawTransaction(ctx, hex.EncodeToString(payload), true)
+	_, err := c.rpc.SendRawTransaction(ctx, hex.EncodeToString(payload), true)
 	if err != nil {
 		if rpc.IsDuplicateTxErr(err) {
 			c.logger.Info().Str("hash", txHash).Msg("DCR tx already broadcast by another validator")
-			recordSelfTx()
 			if cacheErr := c.signerCacheManager.SetSignedWithTTL(cacheHash, txOut.CacheVault(c.GetChain()), txHash, c.cfg.SignerCacheExpiry); cacheErr != nil {
 				c.logger.Err(cacheErr).Msg("fail to mark DCR txout as signed")
 			}
@@ -337,7 +331,6 @@ func (c *Client) BroadcastTx(txOut stypes.TxOutItem, payload []byte) (string, er
 		return "", fmt.Errorf("fail to broadcast DCR tx %s: %w", txHash, err)
 	}
 
-	recordSelfTx()
 	c.logger.Info().Str("hash", txHash).Msg("broadcast DCR tx successfully")
 	if cacheErr := c.signerCacheManager.SetSignedWithTTL(cacheHash, txOut.CacheVault(c.GetChain()), txHash, c.cfg.SignerCacheExpiry); cacheErr != nil {
 		c.logger.Err(cacheErr).Msg("fail to mark DCR txout as signed")
@@ -380,6 +373,18 @@ func (c *Client) consolidateUTXOs() {
 			continue
 		}
 		func() {
+			addr, err := vault.PubKey.GetAddress(common.DCRChain)
+			if err != nil || addr.IsEmpty() {
+				c.logger.Err(err).Str("vault", vault.PubKey.String()).Msg("fail to derive DCR vault address")
+				return
+			}
+			// Fast pre-check before taking vaultLock or issuing gettxout RPCs:
+			// VerifyUTXOs can only filter out candidates, so < utxosToSpend indexed
+			// records can never trigger consolidation.
+			if preIndexed, preErr := c.store.ListIndexedUnspent(addr.String()); preErr == nil && len(preIndexed) < utxosToSpend {
+				return
+			}
+
 			vaultLock := c.GetVaultLock(vault.PubKey.String())
 			if vaultLock == nil {
 				c.logger.Error().Str("vault", vault.PubKey.String()).Msg("fail to get DCR vault lock")
@@ -388,15 +393,19 @@ func (c *Client) consolidateUTXOs() {
 			vaultLock.Lock()
 			defer vaultLock.Unlock()
 
-			addr, err := vault.PubKey.GetAddress(common.DCRChain)
-			if err != nil || addr.IsEmpty() {
-				c.logger.Err(err).Str("vault", vault.PubKey.String()).Msg("fail to derive DCR vault address")
+			indexed, err := c.store.ListIndexedUnspent(addr.String())
+			if err != nil {
+				c.logger.Err(err).Msg("fail to list indexed DCR UTXOs for consolidation")
 				return
 			}
+			if len(indexed) < utxosToSpend {
+				return
+			}
+
 			ctx, cancel := context.WithTimeout(context.Background(), c.rpcTimeout())
 			defer cancel()
 
-			candidates, err := c.store.GetVerifiedUTXOs(ctx, c.rpc, addr.String(), core.MinSpendableConfirmations)
+			candidates, err := c.store.VerifyUTXOs(ctx, c.rpc, indexed, core.MinSpendableConfirmations)
 			if err != nil {
 				c.logger.Err(err).Msg("fail to get verified DCR UTXOs for consolidation")
 				return
@@ -410,9 +419,13 @@ func (c *Client) consolidateUTXOs() {
 			for _, u := range selected {
 				total += uint64(u.Value)
 			}
+			minRate, maxRate := c.feeRateBounds()
 			feeRate := math.Ceil(float64(c.lastFeeRate.Load()) * 3 / 2)
-			if feeRate < float64(core.DefaultMinSatsPerByte) {
-				feeRate = float64(core.DefaultMinSatsPerByte)
+			if feeRate < float64(minRate) {
+				feeRate = float64(minRate)
+			}
+			if feeRate > float64(maxRate) {
+				feeRate = float64(maxRate)
 			}
 
 			txOutItem := stypes.TxOutItem{

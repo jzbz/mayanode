@@ -21,13 +21,21 @@ import (
 )
 
 const (
-	prefixBlockMeta     = "dcr-blockmeta-"
-	prefixObservedTx    = "dcr-observed-"
-	prefixTxBlock       = "dcr-txblock-"
-	prefixMempoolTx     = "dcr-mempool-"
-	prefixVaultUTXO     = "dcr-vaultutxo-"
-	prefixVaultBackfill = "dcr-vaultbackfill-"
-	keyTransactionFee   = "dcr-transactionfee"
+	prefixBlockMeta           = "dcr-blockmeta-"
+	prefixObservedTx          = "dcr-observed-"
+	prefixTxBlock             = "dcr-txblock-"
+	prefixMempoolTx           = "dcr-mempool-"
+	prefixVaultUTXO           = "dcr-vaultutxo-"
+	prefixVaultAddrUTXO       = "dcr-vaultaddr-"
+	prefixVaultBackfill       = "dcr-vaultbackfill-"
+	prefixVaultBackfillCursor = "dcr-vaultbackfill-cur-"
+	keyTransactionFee         = "dcr-transactionfee"
+
+	// backfillCheckpointInterval persists in-progress backfill cursors every N
+	// blocks so timeouts or restarts resume without repeating completed work.
+	backfillCheckpointInterval int64 = 50
+	// getVerifiedUTXOsConcurrency bounds parallel gettxout verification against dcrd.
+	getVerifiedUTXOsConcurrency = 8
 )
 
 type vaultUTXORecord struct {
@@ -259,7 +267,7 @@ func (s *Store) PruneTxBlocksBeforeHeight(height int64) error {
 	for iter.Next() {
 		var tb TxBlock
 		if err := json.Unmarshal(iter.Value(), &tb); err != nil {
-			continue
+			return fmt.Errorf("fail to unmarshal tx block %s: %w", string(iter.Key()), err)
 		}
 		if tb.RecordedAt < height {
 			batch.Delete(append([]byte(nil), iter.Key()...))
@@ -356,17 +364,39 @@ func vaultUTXOKey(txid string, vout uint32) []byte {
 	return []byte(fmt.Sprintf("%s%s#%d", prefixVaultUTXO, strings.ToLower(txid), vout))
 }
 
-// RecordApprovedBlockUTXOs atomically indexes all version-0 vault outputs created
-// and marks all vault inputs spent in an APPROVED block at height.
+func vaultAddrPrefix(addr string) []byte {
+	return []byte(prefixVaultAddrUTXO + addr + "#")
+}
+
+func vaultAddrUTXOKey(addr, txid string, vout uint32) []byte {
+	return []byte(fmt.Sprintf("%s%s#%s#%d", prefixVaultAddrUTXO, addr, strings.ToLower(txid), vout))
+}
+
+// RecordApprovedBlockUTXOs atomically indexes all spendable version-0 vault outputs
+// created and marks all vault inputs spent in an APPROVED block at height.
+// External (non-self) sub-dust outputs (< DustThresholdAtoms) are ignored so
+// unspendable spam cannot accumulate in VaultUTXOStore.
 // Callers MUST invoke this only when the voting block at height+1 has VoteBits & 1 == 1.
 func (s *Store) RecordApprovedBlockUTXOs(height int64, created []UTXO, spent []OutPoint) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	batch := new(leveldb.Batch)
+	var createdByOP map[string]UTXO
+	if len(created) > 0 {
+		createdByOP = make(map[string]UTXO, len(created))
+	}
+
 	for _, u := range created {
 		if u.ScriptVersion != 0 || u.Tree != wire.TxTreeRegular || u.Value <= 0 {
 			continue
+		}
+		if !u.IsSelf && uint64(u.Value) < DustThresholdAtoms {
+			continue
+		}
+		opKey := OutPoint{TxID: u.TxID, Vout: u.Vout}.Key()
+		if _, exists := createdByOP[opKey]; !exists {
+			createdByOP[opKey] = u
 		}
 		key := vaultUTXOKey(u.TxID, u.Vout)
 		// Preserve an existing spent mark if a rescan revisits an already-spent UTXO.
@@ -391,6 +421,7 @@ func (s *Store) RecordApprovedBlockUTXOs(height int64, created []UTXO, spent []O
 			return err
 		}
 		batch.Put(key, buf)
+		batch.Put(vaultAddrUTXOKey(rec.Address, rec.TxID, rec.Vout), buf)
 	}
 
 	for _, op := range spent {
@@ -398,8 +429,8 @@ func (s *Store) RecordApprovedBlockUTXOs(height int64, created []UTXO, spent []O
 		raw, err := s.db.Get(key, nil)
 		if errors.Is(err, leveldb.ErrNotFound) {
 			// Check if created and spent within the same block (intra-block spend).
-			for _, u := range created {
-				if strings.EqualFold(u.TxID, op.TxID) && u.Vout == op.Vout {
+			if len(createdByOP) > 0 {
+				if u, ok := createdByOP[op.Key()]; ok {
 					rec := vaultUTXORecord{
 						TxID:          strings.ToLower(u.TxID),
 						Vout:          u.Vout,
@@ -410,10 +441,12 @@ func (s *Store) RecordApprovedBlockUTXOs(height int64, created []UTXO, spent []O
 						SpentHeight:   height,
 						IsSelf:        u.IsSelf,
 					}
-					if buf, mErr := json.Marshal(rec); mErr == nil {
-						batch.Put(key, buf)
+					buf, mErr := json.Marshal(rec)
+					if mErr != nil {
+						return mErr
 					}
-					break
+					batch.Put(key, buf)
+					batch.Delete(vaultAddrUTXOKey(rec.Address, rec.TxID, rec.Vout))
 				}
 			}
 			continue
@@ -431,6 +464,7 @@ func (s *Store) RecordApprovedBlockUTXOs(height int64, created []UTXO, spent []O
 			return err
 		}
 		batch.Put(key, buf)
+		batch.Delete(vaultAddrUTXOKey(rec.Address, rec.TxID, rec.Vout))
 	}
 
 	if batch.Len() == 0 {
@@ -451,11 +485,13 @@ func (s *Store) RollbackUTXOsFrom(fromHeight int64) error {
 	for iter.Next() {
 		var rec vaultUTXORecord
 		if err := json.Unmarshal(iter.Value(), &rec); err != nil {
-			continue
+			return fmt.Errorf("fail to unmarshal vault utxo %s during rollback: %w", string(iter.Key()), err)
 		}
 		keyCopy := append([]byte(nil), iter.Key()...)
+		addrKey := vaultAddrUTXOKey(rec.Address, rec.TxID, rec.Vout)
 		if rec.CreatedHeight >= fromHeight {
 			batch.Delete(keyCopy)
+			batch.Delete(addrKey)
 			continue
 		}
 		if rec.SpentHeight >= fromHeight {
@@ -465,6 +501,7 @@ func (s *Store) RollbackUTXOsFrom(fromHeight int64) error {
 				return err
 			}
 			batch.Put(keyCopy, buf)
+			batch.Put(addrKey, buf)
 		}
 	}
 	if err := iter.Error(); err != nil {
@@ -488,7 +525,7 @@ func (s *Store) PruneSpentUTXOsBefore(height int64) error {
 	for iter.Next() {
 		var rec vaultUTXORecord
 		if err := json.Unmarshal(iter.Value(), &rec); err != nil {
-			continue
+			return fmt.Errorf("fail to unmarshal vault utxo %s during prune: %w", string(iter.Key()), err)
 		}
 		if rec.SpentHeight > 0 && rec.SpentHeight < height {
 			batch.Delete(append([]byte(nil), iter.Key()...))
@@ -509,14 +546,15 @@ func (s *Store) HasTrackedVaultUTXO(txid string, vout uint32) (bool, error) {
 	return s.db.Has(vaultUTXOKey(txid, vout), nil)
 }
 
-// ListIndexedUnspent returns all unspent UTXO records currently tracked for addr.
-// Callers MUST verify candidates live via GetVerifiedUTXOs before spending or
-// reporting solvency.
+// ListIndexedUnspent returns all unspent UTXO records currently tracked for addr
+// using the per-address unspent secondary index (zero cross-vault or spent-record scans).
+// Callers MUST verify candidates live via VerifyUTXOs / GetVerifiedUTXOs before
+// spending or reporting solvency.
 func (s *Store) ListIndexedUnspent(addr string) ([]UTXO, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	iter := s.db.NewIterator(util.BytesPrefix([]byte(prefixVaultUTXO)), nil)
+	iter := s.db.NewIterator(util.BytesPrefix(vaultAddrPrefix(addr)), nil)
 	defer iter.Release()
 	var out []UTXO
 	for iter.Next() {
@@ -552,56 +590,123 @@ func (s *Store) ListIndexedUnspent(addr string) ([]UTXO, error) {
 // GetVerifiedUTXOs returns all unspent, consensus-verified, PoS-approved (confirmations >= 2),
 // version-0 vault UTXOs for addr by checking every LevelDB candidate live against
 // dcrd's O(1) gettxout(txid, vout, 0, false).
-//
-// Because gettxout queries dcrd's consensus UTXO set, spent or stakeholder-disapproved
-// UTXOs return nil and are excluded immediately; unvoted tip UTXOs (confirmations == 1)
-// are likewise excluded until approved by the next block (confirmations >= 2).
 func (s *Store) GetVerifiedUTXOs(ctx context.Context, client rpc.DCRRPC, addr string, minConfirmations int64) ([]UTXO, error) {
-	if minConfirmations < MinSpendableConfirmations {
-		minConfirmations = MinSpendableConfirmations
-	}
 	candidates, err := s.ListIndexedUnspent(addr)
 	if err != nil {
 		return nil, err
 	}
-	verified := make([]UTXO, 0, len(candidates))
+	return s.VerifyUTXOs(ctx, client, candidates, minConfirmations)
+}
+
+// VerifyUTXOs verifies pre-listed candidate UTXOs live against dcrd's consensus
+// UTXO set using a bounded worker pool while preserving input ordering. External
+// sub-dust candidates (< DustThresholdAtoms) are skipped without issuing RPCs.
+func (s *Store) VerifyUTXOs(ctx context.Context, client rpc.DCRRPC, candidates []UTXO, minConfirmations int64) ([]UTXO, error) {
+	if minConfirmations < MinSpendableConfirmations {
+		minConfirmations = MinSpendableConfirmations
+	}
+	filtered := make([]UTXO, 0, len(candidates))
 	for _, c := range candidates {
-		txout, err := client.GetTxOut(ctx, c.TxID, c.Vout, wire.TxTreeRegular, false)
-		if err != nil {
-			return nil, fmt.Errorf("gettxout(%s:%d) failed: %w", c.TxID, c.Vout, err)
-		}
-		if txout == nil {
-			// Spent, orphaned, or disapproved by stakeholders.
+		if !c.IsSelf && uint64(c.Value) < DustThresholdAtoms {
 			continue
 		}
-		if txout.ScriptPubKey.Version != 0 {
-			continue
-		}
-		if txout.Confirmations < minConfirmations {
-			// Exclude unvoted tip UTXOs (confirmations == 1) until PoS-approved.
-			continue
-		}
-		atoms, err := AtomsFromDCR(txout.Value)
-		if err != nil || atoms <= 0 {
-			continue
-		}
-		scriptBytes := c.ScriptPubKey
-		if txout.ScriptPubKey.Hex != "" {
-			if decoded, dErr := hex.DecodeString(txout.ScriptPubKey.Hex); dErr == nil {
-				scriptBytes = decoded
+		filtered = append(filtered, c)
+	}
+	if len(filtered) == 0 {
+		return []UTXO{}, nil
+	}
+
+	workers := getVerifiedUTXOsConcurrency
+	if len(filtered) < workers {
+		workers = len(filtered)
+	}
+
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	slots := make([]*UTXO, len(filtered))
+	jobs := make(chan int, len(filtered))
+	for i := range filtered {
+		jobs <- i
+	}
+	close(jobs)
+
+	var (
+		wg       sync.WaitGroup
+		errOnce  sync.Once
+		firstErr error
+	)
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				if runCtx.Err() != nil {
+					return
+				}
+				c := filtered[idx]
+				txout, err := client.GetTxOut(runCtx, c.TxID, c.Vout, wire.TxTreeRegular, false)
+				if err != nil {
+					errOnce.Do(func() {
+						firstErr = fmt.Errorf("gettxout(%s:%d) failed: %w", c.TxID, c.Vout, err)
+						cancel()
+					})
+					return
+				}
+				if txout == nil {
+					// Spent, orphaned, or disapproved by stakeholders.
+					continue
+				}
+				if txout.ScriptPubKey.Version != 0 {
+					continue
+				}
+				if txout.Confirmations < minConfirmations {
+					// Exclude unvoted tip UTXOs (confirmations == 1) until PoS-approved.
+					continue
+				}
+				atoms, err := AtomsFromDCR(txout.Value)
+				if err != nil || atoms <= 0 {
+					continue
+				}
+				if !c.IsSelf && uint64(atoms) < DustThresholdAtoms {
+					continue
+				}
+				scriptBytes := c.ScriptPubKey
+				if txout.ScriptPubKey.Hex != "" {
+					if decoded, dErr := hex.DecodeString(txout.ScriptPubKey.Hex); dErr == nil {
+						scriptBytes = decoded
+					}
+				}
+				c.Value = atoms
+				c.ScriptPubKey = scriptBytes
+				c.Confirmations = txout.Confirmations
+				uCopy := c
+				slots[idx] = &uCopy
 			}
+		}()
+	}
+	wg.Wait()
+
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	verified := make([]UTXO, 0, len(filtered))
+	for _, u := range slots {
+		if u != nil {
+			verified = append(verified, *u)
 		}
-		c.Value = atoms
-		c.ScriptPubKey = scriptBytes
-		c.Confirmations = txout.Confirmations
-		verified = append(verified, c)
 	}
 	return verified, nil
 }
 
 // BackfillVaults scans approved blocks in [fromHeight, toApprovedHeight] from dcrd
 // to populate VaultUTXOStore for newly-joined nodes or newly-seen vault addresses.
-// Only blocks approved by their successor's VoteBits bit 0 are indexed.
+// Only blocks approved by their successor's VoteBits bit 0 are indexed. Progress
+// is checkpointed incrementally so timeouts or restarts resume cleanly.
 func (s *Store) BackfillVaults(
 	ctx context.Context,
 	client rpc.DCRRPC,
@@ -610,30 +715,109 @@ func (s *Store) BackfillVaults(
 	fromHeight int64,
 	toApprovedHeight int64,
 ) error {
-	if len(vaultAddrs) == 0 || toApprovedHeight < fromHeight || toApprovedHeight < 1 {
+	if len(vaultAddrs) == 0 {
 		return nil
 	}
-	if fromHeight < 1 {
-		fromHeight = 1
+	perVault := make(map[string]int64, len(vaultAddrs))
+	for addr := range vaultAddrs {
+		perVault[addr] = fromHeight
 	}
-	for h := fromHeight; h <= toApprovedHeight; h++ {
+	return s.BackfillVaultsFrom(ctx, client, params, perVault, toApprovedHeight)
+}
+
+// BackfillVaultsFrom scans approved blocks up to toApprovedHeight using each
+// vault address's requested start height, resuming from any saved incremental
+// backfill cursor. External sub-dust outputs (< DustThresholdAtoms) are skipped.
+func (s *Store) BackfillVaultsFrom(
+	ctx context.Context,
+	client rpc.DCRRPC,
+	params *chaincfg.Params,
+	vaultFromHeights map[string]int64,
+	toApprovedHeight int64,
+) error {
+	if len(vaultFromHeights) == 0 || toApprovedHeight < 1 {
+		return nil
+	}
+
+	activeStart := make(map[string]int64, len(vaultFromHeights))
+	minStart := toApprovedHeight + 1
+	for addr, reqFrom := range vaultFromHeights {
+		start := reqFrom
+		if start < 1 {
+			start = 1
+		}
+		cur, err := s.getVaultBackfillCursor(addr)
+		if err != nil {
+			return fmt.Errorf("read backfill cursor for %s: %w", addr, err)
+		}
+		if cur >= start {
+			start = cur + 1
+		}
+		if start > toApprovedHeight {
+			// Already scanned through toApprovedHeight via cursor; finalize below.
+			activeStart[addr] = toApprovedHeight + 1
+			continue
+		}
+		activeStart[addr] = start
+		if start < minStart {
+			minStart = start
+		}
+	}
+
+	saveCursors := func(lastCompleted int64) error {
+		batch := new(leveldb.Batch)
+		val := []byte(strconv.FormatInt(lastCompleted, 10))
+		for addr, start := range activeStart {
+			if lastCompleted >= start {
+				batch.Put([]byte(prefixVaultBackfillCursor+addr), val)
+			}
+		}
+		if batch.Len() == 0 {
+			return nil
+		}
+		return s.db.Write(batch, nil)
+	}
+
+	var scannedSinceCheckpoint int64
+	lastCompleted := minStart - 1
+	for h := minStart; h <= toApprovedHeight; h++ {
 		if err := ctx.Err(); err != nil {
+			if lastCompleted >= minStart {
+				_ = saveCursors(lastCompleted)
+			}
 			return fmt.Errorf("backfill cancelled at height %d: %w", h, err)
 		}
 		vHash, err := client.GetBlockHash(ctx, h+1)
 		if err != nil {
+			if lastCompleted >= minStart {
+				_ = saveCursors(lastCompleted)
+			}
 			return fmt.Errorf("backfill getblockhash(%d): %w", h+1, err)
 		}
 		vHdr, err := client.GetBlockHeaderVerbose(ctx, vHash)
 		if err != nil {
+			if lastCompleted >= minStart {
+				_ = saveCursors(lastCompleted)
+			}
 			return fmt.Errorf("backfill getblockheader(%s): %w", vHash, err)
 		}
 		if vHdr.Confirmations < 1 || (vHdr.VoteBits&VoteBitsApprovedMask) == 0 {
 			// Disapproved block: regular tree invalidated, skip completely.
+			lastCompleted = h
+			scannedSinceCheckpoint++
+			if scannedSinceCheckpoint >= backfillCheckpointInterval {
+				if err := saveCursors(lastCompleted); err != nil {
+					return fmt.Errorf("backfill save cursor %d: %w", lastCompleted, err)
+				}
+				scannedSinceCheckpoint = 0
+			}
 			continue
 		}
 		blk, err := client.GetBlockVerboseTx(ctx, vHdr.PreviousHash)
 		if err != nil {
+			if lastCompleted >= minStart {
+				_ = saveCursors(lastCompleted)
+			}
 			return fmt.Errorf("backfill getblock(%s): %w", vHdr.PreviousHash, err)
 		}
 		var created []UTXO
@@ -660,11 +844,12 @@ func (s *Store) BackfillVaults(
 					continue
 				}
 				addrStr := addrs[0].String()
-				if _, ok := vaultAddrs[addrStr]; !ok {
+				startH, ok := activeStart[addrStr]
+				if !ok || h < startH {
 					continue
 				}
 				atoms, err := AtomsFromDCR(vout.Value)
-				if err != nil || atoms <= 0 {
+				if err != nil || atoms <= 0 || uint64(atoms) < DustThresholdAtoms {
 					continue
 				}
 				created = append(created, UTXO{
@@ -680,16 +865,40 @@ func (s *Store) BackfillVaults(
 			}
 		}
 		if err := s.RecordApprovedBlockUTXOs(h, created, spent); err != nil {
+			if lastCompleted >= minStart {
+				_ = saveCursors(lastCompleted)
+			}
 			return fmt.Errorf("backfill record height %d: %w", h, err)
 		}
+		lastCompleted = h
+		scannedSinceCheckpoint++
+		if scannedSinceCheckpoint >= backfillCheckpointInterval {
+			if err := saveCursors(lastCompleted); err != nil {
+				return fmt.Errorf("backfill save cursor %d: %w", lastCompleted, err)
+			}
+			scannedSinceCheckpoint = 0
+		}
 	}
-	// Record last backfilled height per vault address.
+
+	// Mark backfill complete for each vault address and clear temporary cursors.
 	batch := new(leveldb.Batch)
 	val := []byte(strconv.FormatInt(toApprovedHeight, 10))
-	for addr := range vaultAddrs {
+	for addr := range vaultFromHeights {
 		batch.Put([]byte(prefixVaultBackfill+addr), val)
+		batch.Delete([]byte(prefixVaultBackfillCursor + addr))
 	}
 	return s.db.Write(batch, nil)
+}
+
+func (s *Store) getVaultBackfillCursor(addr string) (int64, error) {
+	val, err := s.db.Get([]byte(prefixVaultBackfillCursor+addr), nil)
+	if errors.Is(err, leveldb.ErrNotFound) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(string(val), 10, 64)
 }
 
 // GetVaultBackfillHeight returns the highest height backfilled for addr (0 if never).

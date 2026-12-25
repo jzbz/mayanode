@@ -65,6 +65,29 @@ func (s *DCRSuite) TestDCRAddressAccepted(c *C) {
 	c.Check(strings.HasPrefix(regP2PKH, "Rs"), Equals, true)
 	c.Check(strings.HasPrefix(regP2SH, "Rc"), Equals, true)
 
+	// Verify 2-byte prefix invariance holds across extremal 20-byte hash160 bounds (all-0x00 and all-0xff).
+	zeroHash := make([]byte, 20)
+	maxHash := make([]byte, 20)
+	for i := range maxHash {
+		maxHash[i] = 0xff
+	}
+	for _, h := range [][]byte{zeroHash, maxHash} {
+		for _, tc := range []struct {
+			addr   string
+			prefix string
+		}{
+			{mustDCRP2PKH(c, h, dcrMainNetParams), "Ds"},
+			{mustDCRP2SH(c, h, dcrMainNetParams), "Dc"},
+			{mustDCRP2PKH(c, h, dcrTestNet3Params), "Ts"},
+			{mustDCRP2SH(c, h, dcrTestNet3Params), "Tc"},
+			{mustDCRP2PKH(c, h, dcrRegNetParams), "Rs"},
+			{mustDCRP2SH(c, h, dcrRegNetParams), "Rc"},
+		} {
+			c.Check(strings.HasPrefix(tc.addr, tc.prefix), Equals, true, Commentf("addr=%s want prefix=%s", tc.addr, tc.prefix))
+			c.Check(IsValidDCRAddress(tc.addr), Equals, true, Commentf("addr=%s", tc.addr))
+		}
+	}
+
 	for _, tc := range []struct {
 		raw     string
 		params  *dcrchaincfg.Params

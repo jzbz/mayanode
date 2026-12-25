@@ -267,6 +267,8 @@ type TxBuildRequest struct {
 	AmountAtoms      uint64
 	Memo             string
 	GasRateAtomsPerB uint64
+	MinSatsPerByte   uint64
+	MaxSatsPerByte   uint64
 	MaxGasAtoms      uint64
 	MaxUTXOsToSpend  int
 	UTXOs            []UTXO

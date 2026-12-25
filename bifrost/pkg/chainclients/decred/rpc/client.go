@@ -31,17 +31,32 @@ const (
 	defaultInitialBackoff = 200 * time.Millisecond
 	// defaultMaxBackoff caps exponential backoff between retries.
 	defaultMaxBackoff = 2 * time.Second
+	// defaultMaxRPCResponseBytes caps a single JSON-RPC HTTP response body (64 MiB)
+	// so a misbehaving or compromised RPC endpoint cannot OOM-kill bifrost.
+	defaultMaxRPCResponseBytes int64 = 64 << 20
+	// defaultMaxIdleConnsPerHost keeps pooled connections warm for bounded parallel
+	// gettxout verification without repeated TLS handshakes.
+	defaultMaxIdleConnsPerHost = 16
 	// errRPCInWarmup mirrors bitcoind/dcrd's -28 RPC warmup error code.
 	errRPCInWarmup dcrjson.RPCErrorCode = -28
 )
 
+var (
+	// errResponseTooLarge indicates an RPC HTTP response exceeded maxResponseBytes.
+	errResponseTooLarge = errors.New("response body exceeds maximum allowed size")
+	// errUnexpectedNullResult indicates a typed JSON-RPC call received JSON null.
+	errUnexpectedNullResult = errors.New("unexpected null JSON-RPC result")
+)
+
 // Config configures a dcrd JSON-RPC client.
 type Config struct {
-	Host           string
-	User           string
-	Pass           string
-	TLSCertPath    string
-	Timeout        time.Duration
+	Host        string
+	User        string
+	Pass        string
+	TLSCertPath string
+	Timeout     time.Duration
+	// MaxRetries sets retry attempts on transient errors. Zero defaults to
+	// DefaultMaxRetries (10); negative values disable retries.
 	MaxRetries     int
 	InitialBackoff time.Duration
 	MaxBackoff     time.Duration
@@ -67,15 +82,16 @@ type DCRRPC interface {
 
 // Client is a concurrency-safe HTTP/HTTPS JSON-RPC client for dcrd.
 type Client struct {
-	endpoint       string
-	user           string
-	pass           string
-	httpClient     *http.Client
-	maxRetries     int
-	initialBackoff time.Duration
-	maxBackoff     time.Duration
-	logger         zerolog.Logger
-	nextID         atomic.Uint64
+	endpoint         string
+	user             string
+	pass             string
+	httpClient       *http.Client
+	maxRetries       int
+	initialBackoff   time.Duration
+	maxBackoff       time.Duration
+	maxResponseBytes int64
+	logger           zerolog.Logger
+	nextID           atomic.Uint64
 }
 
 var _ DCRRPC = (*Client)(nil)
@@ -100,6 +116,9 @@ func NewClient(cfg Config) (*Client, error) {
 	host := strings.TrimSpace(cfg.Host)
 	if host == "" {
 		return nil, errors.New("dcrd rpc host is required")
+	}
+	if cfg.TLSCertPath != "" && strings.HasPrefix(host, "http://") {
+		return nil, errors.New("dcrd rpc: tls_cert_path cannot be used with plaintext http:// host")
 	}
 
 	var endpoint string
@@ -133,6 +152,12 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if transport.MaxIdleConnsPerHost < defaultMaxIdleConnsPerHost {
+		transport.MaxIdleConnsPerHost = defaultMaxIdleConnsPerHost
+	}
+	if transport.MaxIdleConns < defaultMaxIdleConnsPerHost {
+		transport.MaxIdleConns = defaultMaxIdleConnsPerHost
+	}
 	if cfg.TLSCertPath != "" {
 		pemBytes, err := os.ReadFile(cfg.TLSCertPath)
 		if err != nil {
@@ -153,20 +178,39 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 
 	return &Client{
-		endpoint:       endpoint,
-		user:           cfg.User,
-		pass:           cfg.Pass,
-		httpClient:     &http.Client{Timeout: timeout, Transport: transport},
-		maxRetries:     maxRetries,
-		initialBackoff: initialBackoff,
-		maxBackoff:     maxBackoff,
-		logger:         cfg.Logger.With().Str("module", "decred_rpc").Logger(),
+		endpoint:         endpoint,
+		user:             cfg.User,
+		pass:             cfg.Pass,
+		httpClient:       &http.Client{Timeout: timeout, Transport: transport},
+		maxRetries:       maxRetries,
+		initialBackoff:   initialBackoff,
+		maxBackoff:       maxBackoff,
+		maxResponseBytes: defaultMaxRPCResponseBytes,
+		logger:           cfg.Logger.With().Str("module", "decred_rpc").Logger(),
 	}, nil
 }
 
-// Call executes a raw JSON-RPC call against dcrd and unmarshals the result into out.
-// If out is nil, the result payload is discarded.
+// Call executes a JSON-RPC call against dcrd and unmarshals the result into out.
+// If out is nil, the result payload is discarded. Unexpected JSON null results
+// return an error when out != nil (methods expecting null use callRaw).
 func (c *Client) Call(ctx context.Context, method string, params []any, out any) error {
+	raw, err := c.callRaw(ctx, method, params)
+	if err != nil {
+		return err
+	}
+	if out == nil {
+		return nil
+	}
+	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return fmt.Errorf("dcrd rpc %s: %w", method, errUnexpectedNullResult)
+	}
+	if uErr := json.Unmarshal(raw, out); uErr != nil {
+		return fmt.Errorf("dcrd rpc %s: fail to unmarshal result: %w", method, uErr)
+	}
+	return nil
+}
+
+func (c *Client) callRaw(ctx context.Context, method string, params []any) (json.RawMessage, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -178,25 +222,16 @@ func (c *Client) Call(ctx context.Context, method string, params []any, out any)
 	backoff := c.initialBackoff
 	for attempt := 0; attempt <= c.maxRetries; attempt++ {
 		if err := ctx.Err(); err != nil {
-			return err
+			return nil, err
 		}
 		raw, err := c.callOnce(ctx, method, params)
 		if err == nil {
-			if out == nil {
-				return nil
-			}
-			if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-				return nil
-			}
-			if uErr := json.Unmarshal(raw, out); uErr != nil {
-				return fmt.Errorf("dcrd rpc %s: fail to unmarshal result: %w", method, uErr)
-			}
-			return nil
+			return raw, nil
 		}
 
 		lastErr = err
 		if !isRetryableRPCError(err) || attempt == c.maxRetries {
-			return err
+			return nil, err
 		}
 
 		c.logger.Debug().
@@ -210,7 +245,7 @@ func (c *Client) Call(ctx context.Context, method string, params []any, out any)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return ctx.Err()
+			return nil, ctx.Err()
 		case <-timer.C:
 		}
 		backoff *= 2
@@ -218,7 +253,7 @@ func (c *Client) Call(ctx context.Context, method string, params []any, out any)
 			backoff = c.maxBackoff
 		}
 	}
-	return lastErr
+	return nil, lastErr
 }
 
 type httpStatusError struct {
@@ -257,15 +292,25 @@ func (c *Client) callOnce(ctx context.Context, method string, params []any) (jso
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	maxBytes := c.maxResponseBytes
+	if maxBytes <= 0 {
+		maxBytes = defaultMaxRPCResponseBytes
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("dcrd rpc %s: fail to read body: %w", method, err)
 	}
+	if int64(len(body)) > maxBytes {
+		return nil, fmt.Errorf("dcrd rpc %s: %w (limit %d bytes)", method, errResponseTooLarge, maxBytes)
+	}
 
 	// dcrd returns HTTP 500 with a JSON-RPC error object for application errors.
+	// Unmarshal the envelope once and reuse jErr/rpcResp on the 2xx path.
 	var rpcResp rpcResponse
+	var jErr error
 	if len(body) > 0 {
-		if jErr := json.Unmarshal(body, &rpcResp); jErr == nil && rpcResp.Error != nil {
+		jErr = json.Unmarshal(body, &rpcResp)
+		if jErr == nil && rpcResp.Error != nil {
 			return nil, rpcResp.Error
 		}
 	}
@@ -281,11 +326,8 @@ func (c *Client) callOnce(ctx context.Context, method string, params []any) (jso
 	if len(body) == 0 {
 		return nil, fmt.Errorf("dcrd rpc %s: empty response body", method)
 	}
-	if err := json.Unmarshal(body, &rpcResp); err != nil {
-		return nil, fmt.Errorf("dcrd rpc %s: invalid json response: %w", method, err)
-	}
-	if rpcResp.Error != nil {
-		return nil, rpcResp.Error
+	if jErr != nil {
+		return nil, fmt.Errorf("dcrd rpc %s: invalid json response: %w", method, jErr)
 	}
 	return rpcResp.Result, nil
 }
@@ -294,7 +336,8 @@ func isRetryableRPCError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, errResponseTooLarge) || errors.Is(err, errUnexpectedNullResult) {
 		return false
 	}
 	var rpcErr *dcrjson.RPCError
@@ -405,14 +448,6 @@ func (c *Client) GetTxOut(ctx context.Context, txid string, vout uint32, tree in
 		return nil, fmt.Errorf("dcrd rpc gettxout: fail to unmarshal result: %w", err)
 	}
 	return &res, nil
-}
-
-func (c *Client) callRaw(ctx context.Context, method string, params []any) (json.RawMessage, error) {
-	var raw json.RawMessage
-	if err := c.Call(ctx, method, params, &raw); err != nil {
-		return nil, err
-	}
-	return raw, nil
 }
 
 // GetBlockSubsidy returns the total, PoW, PoS, and Treasury block subsidies at height.

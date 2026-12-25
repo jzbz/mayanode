@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -406,8 +407,8 @@ func TestClientExtendedCoverageAndErrorPaths(t *testing.T) {
 		t.Fatalf("Call nil out: %v", err)
 	}
 	var dst int
-	if err := c.Call(ctx, "nullmethod", nil, &dst); err != nil {
-		t.Fatalf("Call null result: %v", err)
+	if err := c.Call(ctx, "nullmethod", nil, &dst); !errors.Is(err, errUnexpectedNullResult) {
+		t.Fatalf("expected errUnexpectedNullResult for null result with non-nil out, got %v", err)
 	}
 	if err := c.Call(ctx, "unmarshalmismatch", nil, &dst); err == nil {
 		t.Fatalf("expected unmarshal mismatch error")
@@ -444,7 +445,7 @@ func TestClientExtendedCoverageAndErrorPaths(t *testing.T) {
 		_, _ = w.Write([]byte("forced failure"))
 	}))
 	defer tsErr.Close()
-	cErr, _ := NewClient(Config{Host: tsErr.URL, MaxRetries: 0, InitialBackoff: time.Millisecond})
+	cErr, _ := NewClient(Config{Host: tsErr.URL, MaxRetries: -1, InitialBackoff: time.Millisecond})
 	if _, err := cErr.GetBlockCount(ctx); err == nil {
 		t.Fatalf("expected error on GetBlockCount")
 	}
@@ -502,5 +503,66 @@ func TestClientExtendedCoverageAndErrorPaths(t *testing.T) {
 	}
 	if !btypes.IsRetryableBlockScanError(ClassifyLookupError("act", &dcrjson.RPCError{Code: dcrjson.ErrRPCInternal.Code, Message: "boom"})) {
 		t.Fatalf("internal RPC error must be ErrRetryableBlockScan")
+	}
+}
+
+func TestClientHardeningTLSBodyLimitAndDisableRetries(t *testing.T) {
+	// 1. Plaintext http:// combined with TLSCertPath must fail closed.
+	if _, err := NewClient(Config{
+		Host:        "http://127.0.0.1:18656",
+		TLSCertPath: "/nonexistent/rpc.cert",
+	}); err == nil {
+		t.Fatalf("expected NewClient to reject http:// combined with TLSCertPath")
+	}
+
+	// 2. Oversized HTTP response body fails without retrying.
+	var bigCalls atomic.Int32
+	tsBig := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		bigCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"result":"` + strings.Repeat("a", 1024) + `","error":null,"id":1}`))
+	}))
+	defer tsBig.Close()
+
+	cBig, err := NewClient(Config{
+		Host:           tsBig.URL,
+		MaxRetries:     3,
+		InitialBackoff: time.Millisecond,
+		MaxBackoff:     2 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	cBig.maxResponseBytes = 256
+	var out string
+	if err := cBig.Call(context.Background(), "getbestblockhash", nil, &out); !errors.Is(err, errResponseTooLarge) {
+		t.Fatalf("expected errResponseTooLarge, got %v", err)
+	}
+	if bigCalls.Load() != 1 {
+		t.Fatalf("expected no retries on oversized body, got %d calls", bigCalls.Load())
+	}
+
+	// 3. MaxRetries < 0 disables retries even on HTTP 503.
+	var err503Calls atomic.Int32
+	ts503 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		err503Calls.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("unavailable"))
+	}))
+	defer ts503.Close()
+
+	cNoRetry, err := NewClient(Config{
+		Host:           ts503.URL,
+		MaxRetries:     -1,
+		InitialBackoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	if _, err := cNoRetry.GetBlockCount(context.Background()); err == nil {
+		t.Fatalf("expected 503 error")
+	}
+	if err503Calls.Load() != 1 {
+		t.Fatalf("expected exactly 1 attempt with MaxRetries=-1, got %d", err503Calls.Load())
 	}
 }

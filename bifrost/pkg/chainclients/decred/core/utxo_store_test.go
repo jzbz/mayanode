@@ -303,3 +303,80 @@ func TestStoreEdgeCasesPruningAndBackfillCancel(t *testing.T) {
 		t.Fatalf("expected cancelled context error in BackfillVaults")
 	}
 }
+
+func TestStoreSubDustParallelVerifyCorruptRollbackAndResumableBackfill(t *testing.T) {
+	params := chaincfg.RegNetParams()
+	_, vaultAddr, vaultScript := testKeyAndAddr(t, 0x66, params)
+	store := newTestStore(t)
+
+	// 1. Non-self sub-dust UTXOs are ignored at RecordApprovedBlockUTXOs (RV-001),
+	// while valid >=10k UTXOs are indexed and verified in deterministic order (RV-028).
+	dustTx := makeFakeTxID(0xf1)
+	valid1 := makeFakeTxID(0xf2)
+	valid2 := makeFakeTxID(0xf3)
+	if err := store.RecordApprovedBlockUTXOs(40, []UTXO{
+		{TxID: dustTx, Vout: 0, Tree: wire.TxTreeRegular, Address: vaultAddr, Value: 6_030, ScriptPubKey: vaultScript, ScriptVersion: 0, Height: 40, IsSelf: false},
+		{TxID: valid1, Vout: 0, Tree: wire.TxTreeRegular, Address: vaultAddr, Value: 10_000, ScriptPubKey: vaultScript, ScriptVersion: 0, Height: 40},
+		{TxID: valid2, Vout: 0, Tree: wire.TxTreeRegular, Address: vaultAddr, Value: 20_000, ScriptPubKey: vaultScript, ScriptVersion: 0, Height: 40},
+	}, nil); err != nil {
+		t.Fatalf("RecordApprovedBlockUTXOs: %v", err)
+	}
+	unspent, err := store.ListIndexedUnspent(vaultAddr)
+	if err != nil || len(unspent) != 2 {
+		t.Fatalf("expected 2 non-dust UTXOs, got %d, %v", len(unspent), err)
+	}
+	mock := newMockRPC()
+	mock.txouts[valid1+":0"] = &dcrtypes.GetTxOutResult{Confirmations: 3, Value: 0.0001, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Version: 0, Hex: hex.EncodeToString(vaultScript)}}
+	mock.txouts[valid2+":0"] = &dcrtypes.GetTxOutResult{Confirmations: 4, Value: 0.0002, ScriptPubKey: dcrtypes.ScriptPubKeyResult{Version: 0, Hex: hex.EncodeToString(vaultScript)}}
+	verified, err := store.VerifyUTXOs(context.Background(), mock, append([]UTXO{
+		{TxID: dustTx, Vout: 0, Value: 6_030, IsSelf: false}, // must be skipped before GetTxOut
+	}, unspent...), MinSpendableConfirmations)
+	if err != nil || len(verified) != 2 || verified[0].TxID != unspent[0].TxID || verified[1].TxID != unspent[1].TxID {
+		t.Fatalf("VerifyUTXOs order/filter mismatch: got %+v, %v", verified, err)
+	}
+
+	// 2. Resumable BackfillVaultsFrom saves cursor on interruption and resumes without repeating blocks (RV-006).
+	store2 := newTestStore(t)
+	mock2 := newMockRPC()
+	for h := int64(10); h <= 15; h++ {
+		hashH := makeFakeTxID(byte(h))
+		hashNext := makeFakeTxID(byte(h + 1))
+		mock2.hashes[h] = hashH
+		mock2.hashes[h+1] = hashNext
+		mock2.headers[hashNext] = &dcrtypes.GetBlockHeaderVerboseResult{Hash: hashNext, PreviousHash: hashH, Height: uint32(h + 1), Confirmations: 2, VoteBits: 1}
+		mock2.blocks[hashH] = &dcrtypes.GetBlockVerboseResult{Hash: hashH, Height: h}
+	}
+	// Make height 13 fail on attempt 1 so heights 10..12 checkpoint to cursor 12.
+	delete(mock2.hashes, 14) // getblockhash(14) fails for h=13
+	if err := store2.BackfillVaultsFrom(context.Background(), mock2, params, map[string]int64{vaultAddr: 10}, 15); err == nil {
+		t.Fatalf("expected failure at height 13")
+	}
+	if bh, _ := store2.GetVaultBackfillHeight(vaultAddr); bh != 0 {
+		t.Fatalf("incomplete backfill must keep completed height 0, got %d", bh)
+	}
+	if cur, err := store2.getVaultBackfillCursor(vaultAddr); err != nil || cur != 12 {
+		t.Fatalf("expected saved backfill cursor 12, got %d, %v", cur, err)
+	}
+	// Remove height 10..12 hashes so attempting to re-scan them would fail, restore 14, and resume!
+	delete(mock2.hashes, 11)
+	delete(mock2.hashes, 12)
+	delete(mock2.hashes, 13)
+	mock2.hashes[14] = makeFakeTxID(14)
+	if err := store2.BackfillVaultsFrom(context.Background(), mock2, params, map[string]int64{vaultAddr: 10}, 15); err != nil {
+		t.Fatalf("resumed BackfillVaultsFrom failed: %v", err)
+	}
+	if bh, _ := store2.GetVaultBackfillHeight(vaultAddr); bh != 15 {
+		t.Fatalf("expected completed backfill height 15, got %d", bh)
+	}
+	if cur, _ := store2.getVaultBackfillCursor(vaultAddr); cur != 0 {
+		t.Fatalf("expected temporary cursor cleared after completion, got %d", cur)
+	}
+
+	// 3. Corrupt JSON record in dcr-vaultutxo- fails RollbackUTXOsFrom instead of silently skipping (RV-009).
+	if err := store2.db.Put([]byte(prefixVaultUTXO+"corrupt#0"), []byte("{bad-json"), nil); err != nil {
+		t.Fatalf("put corrupt record: %v", err)
+	}
+	if err := store2.RollbackUTXOsFrom(1); err == nil {
+		t.Fatalf("expected RollbackUTXOsFrom to return error on corrupt JSON")
+	}
+}

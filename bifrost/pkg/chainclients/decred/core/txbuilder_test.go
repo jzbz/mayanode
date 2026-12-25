@@ -495,4 +495,59 @@ func TestTxBuilderAndTypesEdgeCases(t *testing.T) {
 	if _, err := NormalizeAndVerifyECDSASig(zeroS, make([]byte, 32), vaultPriv.PubKey()); err == nil {
 		t.Fatalf("expected zero S error")
 	}
+
+	// RV-010: TxModeYggdrasilReturn must pay ToAddress (not FromVaultAddress) with no change output.
+	yggTx, err := BuildUnsignedTx(TxBuildRequest{
+		FromVaultAddress: vaultAddr,
+		ToAddress:        destAddr,
+		AmountAtoms:      100_000,
+		Memo:             "YGGDRASIL-:100",
+		GasRateAtomsPerB: 10,
+		UTXOs:            manyUTXOs[:1],
+		Params:           params,
+	}, TxModeYggdrasilReturn)
+	if err != nil {
+		t.Fatalf("BuildUnsignedTx TxModeYggdrasilReturn: %v", err)
+	}
+	destScript, _ := DecodePayScriptV0(destAddr, params, false)
+	if !bytes.Equal(yggTx.MsgTx.TxOut[0].PkScript, destScript) {
+		t.Fatalf("TxModeYggdrasilReturn overwrote destination script (expected destAddr, not vaultAddr)")
+	}
+	if yggTx.ChangeAtoms != 0 || yggTx.PaymentAtoms+yggTx.FeeAtoms != 100_000 {
+		t.Fatalf("unexpected YggdrasilReturn accounting: payment=%d fee=%d change=%d", yggTx.PaymentAtoms, yggTx.FeeAtoms, yggTx.ChangeAtoms)
+	}
+
+	// RV-008: Custom MinSatsPerByte and MaxSatsPerByte must override defaults.
+	minBoundTx, err := BuildUnsignedTx(TxBuildRequest{
+		FromVaultAddress: vaultAddr,
+		ToAddress:        destAddr,
+		AmountAtoms:      50_000,
+		GasRateAtomsPerB: 10,
+		MinSatsPerByte:   25,
+		MaxSatsPerByte:   100,
+		UTXOs:            manyUTXOs[:1],
+		Params:           params,
+	}, TxModeOutbound)
+	if err != nil {
+		t.Fatalf("BuildUnsignedTx custom min bound: %v", err)
+	}
+	if want := uint64(minBoundTx.EstimatedSize) * 25; minBoundTx.FeeAtoms != want {
+		t.Fatalf("expected custom MinSatsPerByte=25 fee %d, got %d", want, minBoundTx.FeeAtoms)
+	}
+	maxBoundTx, err := BuildUnsignedTx(TxBuildRequest{
+		FromVaultAddress: vaultAddr,
+		ToAddress:        destAddr,
+		AmountAtoms:      50_000,
+		GasRateAtomsPerB: 400,
+		MinSatsPerByte:   25,
+		MaxSatsPerByte:   80,
+		UTXOs:            manyUTXOs[:1],
+		Params:           params,
+	}, TxModeOutbound)
+	if err != nil {
+		t.Fatalf("BuildUnsignedTx custom max bound: %v", err)
+	}
+	if want := uint64(maxBoundTx.EstimatedSize) * 80; maxBoundTx.FeeAtoms != want {
+		t.Fatalf("expected custom MaxSatsPerByte=80 fee %d, got %d", want, maxBoundTx.FeeAtoms)
+	}
 }
